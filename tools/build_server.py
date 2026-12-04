@@ -23,6 +23,8 @@ put("TEAM_JS", rd("team.js"))
 put("WAVE_JS", rd("wave.js"))
 k = "IBRAHIM_WEBP = base64.b64decode('"; a = s.index(k) + len(k); b = s.index("'", a)
 s = s[:a] + base64.b64encode(open(os.path.join(WEB, "ibrahim.webp"), "rb").read()).decode() + s[b:]
+k = "ABDULLAH_WEBP = base64.b64decode('"; a = s.index(k) + len(k); b = s.index("'", a)
+s = s[:a] + base64.b64encode(open(os.path.join(WEB, "abdullah.webp"), "rb").read()).decode() + s[b:]
 ast.parse(s)
 open(SRV, "w", encoding="utf-8").write(s)
 print("rebuilt", SRV, len(s), "bytes")

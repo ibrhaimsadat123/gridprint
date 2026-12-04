@@ -21,9 +21,15 @@ function buildOdo(txt){
   }
   if(m[2]){const u=document.createElement('span'); u.className='u'; u.textContent='Hz'; odo.appendChild(u)}
 }
+function fitOdo(){                       // shrink the readout until the whole number fits its box
+  odo.style.fontSize=''; const avail=odo.clientWidth, need=odo.scrollWidth;
+  if(avail>0&&need>avail){const px=parseFloat(getComputedStyle(odo).fontSize); odo.style.fontSize=Math.floor(px*avail/need*0.97)+'px'}
+}
+if(window.ResizeObserver) new ResizeObserver(()=>fitOdo()).observe(odo.parentElement);
+if(document.fonts&&document.fonts.ready) document.fonts.ready.then(fitOdo);
 function setOdo(txt){
   const shape=t=>t.replace(/\d/g,'0');
-  if(shape(txt)!==shape(odoText)||!odo.firstChild) buildOdo(txt);
+  if(shape(txt)!==shape(odoText)||!odo.firstChild){buildOdo(txt); fitOdo()}
   odoText=txt;
   const digits=(txt.match(/[\d.]+/)||[''])[0].replace('.','');
   odo.querySelectorAll('.col').forEach((col,i)=>{const d=+digits[i]; if(col.dataset.d===String(d)&&col._set) return;

@@ -41,8 +41,9 @@ main{padding:18px clamp(14px,3vw,32px) 60px;max-width:1400px;margin:0 auto}
 .deck{display:grid;grid-template-columns:1.35fr 1fr 1fr;gap:14px;margin-bottom:14px}
 .meter{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,300px);grid-template-rows:auto 1fr auto;gap:2px 18px;min-height:220px;overflow:visible}
 .meter .lbl{grid-column:1/3}
-.odo{grid-column:1;grid-row:2;display:flex;align-items:flex-end;font:720 clamp(48px,5.4vw,78px)/1 var(--disp);font-stretch:84%;letter-spacing:-.02em;height:1em;overflow:hidden;align-self:center;white-space:nowrap;font-variant-numeric:tabular-nums}
-.odo .col{display:inline-block;height:1em;overflow:hidden;position:relative}
+.odo{grid-column:1;grid-row:2;min-width:0;display:flex;align-items:flex-end;font:720 clamp(48px,5.4vw,78px)/1 var(--disp);font-stretch:84%;letter-spacing:-.02em;height:1em;overflow:hidden;align-self:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.odo>*{flex:0 0 auto}
+.odo .col{display:inline-block;height:1em;overflow:hidden;position:relative;letter-spacing:0}
 .odo .strip{display:flex;flex-direction:column;will-change:transform}
 .odo .strip span{height:1em;display:block;text-align:center}
 .odo .u{font-size:.36em;color:var(--mut);margin-left:.25em;align-self:flex-end;padding-bottom:.18em;font-stretch:100%;letter-spacing:0}
@@ -145,6 +146,7 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
  <span class="grow"></span>
  <span class="pill" id="pill" aria-hidden="true"><i></i><span id="pillTxt">connecting</span></span>
  <div class="who"><span id="me" class="sub"></span><span id="role" class="badge"></span>
+  <a class="adminonly sub" href="__PREFIX__/phone" style="align-self:center;margin-right:4px">Phone link</a>
   <button id="adminBtn" class="adminonly ghost">Admin</button>
   <form method="post" action="__PREFIX__/logout" style="margin:0" data-go><button class="ghost" type="submit">Sign out</button></form></div>
 </header>
@@ -193,7 +195,7 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
   <li>Click a row in the table below to jump to it.</li></ul></aside>
 </section>
 <section class="lower">
- <article class="panel"><h2 class="lbl">Outages and backup power in this range</h2>
+ <article class="panel"><h2 class="lbl">Outages, backup power and blackouts in this range</h2>
   <table><thead><tr><th>Start</th><th>End</th><th>Duration</th><th>Likely cause</th></tr></thead><tbody id="events"><tr><td colspan="4" class="sub">–</td></tr></tbody></table></article>
  <article class="panel"><h2 class="lbl">Range statistics</h2><table><tbody id="stats"></tbody></table>
   <div class="sub adminonly" style="margin-top:10px">Raw daily files (UTC days): <span id="days"></span></div></article>
