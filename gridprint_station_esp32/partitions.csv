@@ -1,0 +1,8 @@
+# GridPrint station (4 MB ESP32): two 1.5 MB program slots for remote updates (program is ~1.25 MB),
+# everything else (960 KB) for offline readings, about 16 hours in the compact format
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x180000,
+app1,     app,  ota_1,   0x190000, 0x180000,
+spiffs,   data, spiffs,  0x310000, 0xF0000,

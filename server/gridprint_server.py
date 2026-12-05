@@ -228,6 +228,32 @@ def harm_query(station, t0, t1, bucket):
     return out
 
 
+def decode_gpb(raw):
+    """Offline files from v2.2+ stations are compact binary ("GPB1" + records); turn them back into the
+    same text lines a live upload carries. Unknown or cut-off records end the decoding."""
+    import struct
+    out = []; i = 4; n = len(raw)
+    tm = lambda sec, ms: f"{sec}.{ms:03d}"
+    while i < n:
+        tag = raw[i:i + 1]
+        if tag == b"R" and i + 14 <= n:
+            sec, ms = struct.unpack_from("<IH", raw, i + 1)
+            f = int.from_bytes(raw[i + 7:i + 10], "little") / 10000
+            w, packed = struct.unpack_from("<HH", raw, i + 10)
+            pulses, st, d2 = packed & 0x7F, (packed >> 7) & 3, packed >> 9
+            out.append(f"{tm(sec, ms)},{f:.4f},{pulses},{w},{STATUS_NAME[min(st, 2)]},{d2}"); i += 14
+        elif tag == b"O" and i + 13 <= n:
+            a, ams, b, bms = struct.unpack_from("<IHIH", raw, i + 1)
+            out.append(f"#OUT,{tm(a, ams)},{tm(b, bms)}"); i += 13
+        elif tag == b"H" and i + 23 <= n:
+            sec, ms = struct.unpack_from("<IH", raw, i + 1)
+            v = struct.unpack_from("<8H", raw, i + 7)
+            out.append(f"#HAR,{tm(sec, ms)}," + ",".join(f"{x / 100:.2f}" for x in v[:7]) + f",{v[7]}"); i += 23
+        else:
+            break
+    return "\n".join(out) + "\n"
+
+
 def store(station, body):
     store_cuts(station, body)
     store_harm(station, body)
@@ -633,6 +659,68 @@ def _write_json(name, obj):
     with os.fdopen(fd, "w") as fh:
         json.dump(obj, fh)
     os.replace(tmp, _auth_path(name))
+
+
+# ================================================================== remote firmware updates
+# An admin uploads a station .bin on the explorer's Admin page. Its version is read out of the file itself
+# (the firmware carries the text "GRIDPRINT_FW=<version>;"), so a wrong label cannot make stations loop.
+# Every station that runs a different version (and is a target) is offered it in the reply to its next
+# upload, downloads it from /fw.bin with its token, checks the MD5 and installs it.
+FW_MAX = 0x180000                                  # one program slot in the stations' partitions.csv (1.5 MB)
+_fw_seen = None                                    # station -> {"v": version, "t": last report}
+
+
+def fw_meta():
+    m = _read_json("firmware.json", None)
+    return m if isinstance(m, dict) and os.path.isfile(_auth_path("firmware.bin")) else None
+
+
+def fw_seen():
+    global _fw_seen
+    if _fw_seen is None:
+        _fw_seen = _read_json("firmware_seen.json", {})
+    return _fw_seen
+
+
+def fw_note(station, v):
+    """Remember which version each station runs (saved when it changes, refreshed in memory)."""
+    if not v or not re.match(r"^[0-9A-Za-z._-]{1,20}$", v):
+        return
+    with lock:
+        seen = fw_seen(); old = seen.get(station, {}).get("v")
+        seen[station] = {"v": v, "t": time.time()}
+        if old != v:
+            _write_json("firmware_seen.json", seen)
+
+
+def fw_offer(station, v):
+    m = fw_meta()
+    if not m or not v or m["v"] == v:
+        return None
+    if m["targets"] != "all" and station not in m["targets"]:
+        return None
+    return {"v": m["v"], "size": m["size"], "md5": m["md5"]}
+
+
+def fw_upload(blob, targets, who):
+    if not (100_000 <= len(blob) <= FW_MAX):
+        return None, f"The file is {len(blob):,} bytes; a station program is 0.1 to {FW_MAX:,} bytes."
+    if blob[0] != 0xE9:
+        return None, "That is not an ESP32 program (.bin from Sketch > Export Compiled Binary, not the merged one)."
+    mt = re.search(rb"GRIDPRINT_FW=([0-9A-Za-z._-]{1,20});", blob)
+    if not mt:
+        return None, "No GRIDPRINT_FW version found in the file. Is it GridPrint station firmware 2.1 or newer?"
+    v = mt.group(1).decode()
+    meta = {"v": v, "size": len(blob), "md5": hashlib.md5(blob).hexdigest(), "sha256": hashlib.sha256(blob).hexdigest(),
+            "uploaded": time.time(), "by": who, "targets": targets}
+    with lock:
+        os.makedirs(AUTH_DIR, mode=0o700, exist_ok=True)
+        tmp = _auth_path("firmware.bin.tmp")
+        with open(tmp, "wb") as fh:
+            fh.write(blob)
+        os.replace(tmp, _auth_path("firmware.bin"))
+        _write_json("firmware.json", meta)
+    return meta, None
 
 
 def sessions_load():
@@ -1356,7 +1444,27 @@ def route(req):
         station = req["headers"].get("x-station", "")
         if not STATION_RE.match(station):
             return J({"error": "bad station id"}, 400)
-        return J({"ok": True, "stored": store(station, req["body"].decode("utf-8", "ignore"))})
+        raw = req["body"]
+        text = decode_gpb(raw) if raw[:4] == b"GPB1" else raw.decode("utf-8", "ignore")
+        out = {"ok": True, "stored": store(station, text)}
+        v = req["headers"].get("x-fw", "")
+        fw_note(station, v)
+        offer = fw_offer(station, v)
+        if offer:
+            out["fw"] = offer
+        return J(out)
+    if path == PREFIX + "/fw.bin":
+        if method != "GET":
+            return Resp(405, "Method not allowed")
+        if not TOKEN or not hmac.compare_digest(req["headers"].get("x-token", "").encode(), TOKEN.encode()):
+            return J({"error": "bad token"}, 403)
+        station = req["headers"].get("x-station", "")
+        m = fw_meta()
+        if not STATION_RE.match(station) or not m:
+            return J({"error": "no firmware"}, 404)
+        with open(_auth_path("firmware.bin"), "rb") as fh:
+            blob = fh.read()
+        return Resp(200, blob, "application/octet-stream", [("Cache-Control", "no-store")])
 
     # ---- login / logout
     if path == PREFIX + "/login":
@@ -1422,6 +1530,13 @@ def route(req):
             return J({"error": "bad request origin"}, 403)
         if not admin:
             return J({"error": "admins only"}, 403)
+        if path == PREFIX + "/api/admin/firmware":           # raw .bin body; X-Targets: all | a,b,c
+            tg = req["headers"].get("x-targets", "all").strip()
+            targets = "all" if tg == "all" else [x for x in tg.split(",") if STATION_RE.match(x)]
+            if targets != "all" and not targets:
+                return J({"error": "Pick at least one station."}, 400)
+            meta, err = fw_upload(req["body"], targets, sess["name"])
+            return J({"ok": True, "firmware": meta}) if meta else J({"error": err}, 400)
         try:
             data = json.loads(req["body"] or b"{}")
             if not isinstance(data, dict):
@@ -1458,6 +1573,14 @@ def route(req):
                 return J({"error": "bad relay"}, 400)
             body = "\n".join(x for x in lines if isinstance(x, str) and len(x) <= 80)
             return J({"ok": True, "stored": store(station, body)})
+        if path == PREFIX + "/api/admin/firmware/cancel":   # stop offering the uploaded version
+            with lock:
+                for n in ("firmware.json", "firmware.bin"):
+                    try:
+                        os.remove(_auth_path(n))
+                    except OSError:
+                        pass
+            return J({"ok": True})
         if path == PREFIX + "/api/admin/revoke":
             if data.get("all") is True:
                 session_delete(everyone=True)
@@ -1524,6 +1647,12 @@ def route(req):
             with open(p, "rb") as fh:
                 return Resp(200, fh.read(), "text/csv", [("Content-Disposition", f'attachment; filename="{m.group(1)}_{m.group(2)}.csv"')])
         return J({"error": "not found"}, 404)
+    if path == PREFIX + "/api/admin/firmware":
+        m = fw_meta()
+        with lock:
+            seen = dict(fw_seen())
+        return J({"firmware": m and {k: m[k] for k in ("v", "size", "md5", "uploaded", "by", "targets")},
+                  "stations": seen, "max": FW_MAX})
     if path == PREFIX + "/api/admin/sessions":
         with lock:
             s = sessions_load()
@@ -1582,7 +1711,8 @@ def application(environ, start_response):
             length = int(environ.get("CONTENT_LENGTH") or 0)
         except ValueError:
             length = -1
-        if length < 0 or length > 400_000:
+        cap = FW_MAX + 4096 if environ.get("PATH_INFO", "") == PREFIX + "/api/admin/firmware" else 400_000
+        if length < 0 or length > cap:
             r = J({"error": "bad length"}, 400)
             start_response("400 Bad Request", finish(r)); return [r.body]
         body = environ["wsgi.input"].read(length)
@@ -1610,7 +1740,8 @@ class Handler(BaseHTTPRequestHandler):
         body = b""
         if method == "POST":
             n = int(self.headers.get("Content-Length", "0") or 0)
-            body = self.rfile.read(n) if 0 < n <= 400_000 else b""
+            cap = FW_MAX + 4096 if url.path == PREFIX + "/api/admin/firmware" else 400_000
+            body = self.rfile.read(n) if 0 < n <= cap else b""
         hdrs = {k.lower(): v for k, v in self.headers.items()}
         req = {"method": method, "path": url.path, "query": parse_qs(url.query, max_num_fields=20), "headers": hdrs,
                "cookies": parse_cookies(hdrs.get("cookie")), "body": body, "host": hdrs.get("host", ""),
@@ -2660,6 +2791,13 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
  <div class="bar" style="display:flex;gap:8px;flex-wrap:wrap"><input id="gKey" type="password" placeholder="Paste Gemini API key" style="flex:1;min-width:220px" autocomplete="off">
   <input id="gModel" type="text" placeholder="model" style="width:200px"><button id="saveKey" class="pri">Save</button></div>
  <div id="keyState" class="sub"></div>
+ <div class="lbl" style="margin:18px 0 6px">Station firmware (remote update)</div>
+ <div id="fwState" class="sub" style="margin-bottom:8px"></div>
+ <div class="bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="fwFile" type="file" accept=".bin" style="flex:1;min-width:220px">
+  <select id="fwTarget" aria-label="Which stations"><option value="all">All stations</option></select>
+  <button id="fwUp" class="pri">Upload and roll out</button><button id="fwCancel">Stop rollout</button></div>
+ <div id="fwMsg" class="sub" style="margin-top:6px">Arduino IDE: Sketch &gt; Export Compiled Binary, then pick gridprint_station_esp32.ino.bin (not the merged file). Raise FW_VERSION in the code for every new build.</div>
+ <table style="margin-top:8px"><thead><tr><th>Station</th><th>Running</th><th>Last upload</th><th>Status</th></tr></thead><tbody id="fwRows"></tbody></table>
  <div class="lbl" style="margin:18px 0 6px">Signed-in devices</div>
  <table><thead><tr><th>User</th><th>Since</th><th>Until</th><th>Device</th><th></th></tr></thead><tbody id="sessRows"></tbody></table>
  <div style="margin-top:12px"><button id="revokeAll">Sign out every device</button></div>
@@ -3198,7 +3336,32 @@ async function openAdmin(){
   $('sessRows').innerHTML=r.sessions.map(s=>`<tr><td>${esc(s.user)}${s.you?' <span class="badge">this device</span>':''}</td><td>${fmtDT(s.created)}</td><td>${s.remember?fmtD(s.exp):'12 h idle'}</td><td class="sub" title="${esc(s.ua)}">${esc(s.ip)} · ${esc(s.ua.slice(0,38))}</td><td><button data-id="${esc(s.id)}">Sign out</button></td></tr>`).join('');
   $('sessRows').querySelectorAll('button').forEach(b=>b.onclick=async()=>{await postJSON(base+'/api/admin/revoke',{id:b.dataset.id});openAdmin()});
   if(!$('adminDlg').open) $('adminDlg').showModal();
+  loadFw();
 }
+// ---- remote firmware updates
+async function loadFw(){
+  const r=await getJSON(base+'/api/admin/firmware').catch(()=>null); if(!r) return;
+  const f=r.firmware, kb=n=>(n/1024).toFixed(0)+' KB';
+  $('fwState').textContent=f?`Rolling out ${f.v} (${kb(f.size)}, uploaded ${fmtDT(f.uploaded)} by ${f.by}) to ${f.targets==='all'?'all stations':f.targets.join(', ')}. Each station installs it after its next upload, restarts, and keeps it once it uploads again; if it fails, it goes back to its old version by itself.`
+    :'No update waiting. Stations keep the firmware they have.';
+  const sel=$('fwTarget'), keep=sel.value, names=[...new Set([...document.querySelectorAll('#station option')].map(o=>o.value).concat(Object.keys(r.stations)))].sort();
+  sel.innerHTML='<option value="all">All stations</option>'+names.map(n=>`<option>${esc(n)}</option>`).join(''); sel.value=names.includes(keep)?keep:'all';
+  $('fwRows').innerHTML=names.map(n=>{const s=r.stations[n], tgt=f&&(f.targets==='all'||f.targets.includes(n));
+    const st=!s?'no version reported yet (firmware before 2.1)':!f||!tgt?'up to date':s.v===f.v?'updated':'update offered';
+    return `<tr><td>${esc(n)}</td><td>${s?esc(s.v):'–'}</td><td>${s?fmtDT(s.t):'–'}</td><td class="sub">${st}</td></tr>`}).join('');
+}
+$('fwUp').onclick=async()=>{
+  const file=$('fwFile').files[0], tg=$('fwTarget').value;
+  if(!file){$('fwMsg').textContent='Pick the .bin file first.';return}
+  if(!window.confirm(`Upload ${file.name} and install it on ${tg==='all'?'every station':tg}?`)) return;
+  $('fwMsg').textContent='Uploading…';
+  const r=await api(base+'/api/admin/firmware',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-CSRF':me.csrf,'X-Targets':tg},body:file});
+  const b=await r.json().catch(()=>({error:'Upload failed'}));
+  $('fwMsg').textContent=r.ok?`Version ${b.firmware.v} is rolling out. Stations pick it up within a few seconds of their next upload.`:(b.error||'Upload failed');
+  $('fwFile').value=''; loadFw();
+};
+$('fwCancel').onclick=async()=>{if(!window.confirm('Stop offering the uploaded firmware? Stations that already installed it keep it.'))return;
+  await postJSON(base+'/api/admin/firmware/cancel',{}); $('fwMsg').textContent='Rollout stopped.'; loadFw()};
 
 me=await getJSON(base+'/api/me');
 document.body.classList.toggle('admin',me.role==='admin');

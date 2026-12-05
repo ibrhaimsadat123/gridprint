@@ -225,6 +225,13 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
  <div class="bar" style="display:flex;gap:8px;flex-wrap:wrap"><input id="gKey" type="password" placeholder="Paste Gemini API key" style="flex:1;min-width:220px" autocomplete="off">
   <input id="gModel" type="text" placeholder="model" style="width:200px"><button id="saveKey" class="pri">Save</button></div>
  <div id="keyState" class="sub"></div>
+ <div class="lbl" style="margin:18px 0 6px">Station firmware (remote update)</div>
+ <div id="fwState" class="sub" style="margin-bottom:8px"></div>
+ <div class="bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input id="fwFile" type="file" accept=".bin" style="flex:1;min-width:220px">
+  <select id="fwTarget" aria-label="Which stations"><option value="all">All stations</option></select>
+  <button id="fwUp" class="pri">Upload and roll out</button><button id="fwCancel">Stop rollout</button></div>
+ <div id="fwMsg" class="sub" style="margin-top:6px">Arduino IDE: Sketch &gt; Export Compiled Binary, then pick gridprint_station_esp32.ino.bin (not the merged file). Raise FW_VERSION in the code for every new build.</div>
+ <table style="margin-top:8px"><thead><tr><th>Station</th><th>Running</th><th>Last upload</th><th>Status</th></tr></thead><tbody id="fwRows"></tbody></table>
  <div class="lbl" style="margin:18px 0 6px">Signed-in devices</div>
  <table><thead><tr><th>User</th><th>Since</th><th>Until</th><th>Device</th><th></th></tr></thead><tbody id="sessRows"></tbody></table>
  <div style="margin-top:12px"><button id="revokeAll">Sign out every device</button></div>
