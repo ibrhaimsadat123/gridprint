@@ -225,11 +225,16 @@ def volt_calibrate(station, volts):
     return {"k": round(k, 4), "mv": round(mv, 1)}, None
 
 
-def harm_query(station, t0, t1, bucket):
-    """Harmonics in the range, averaged into buckets (at least 10 s, one station reading), plus stats."""
+BK_EDGE_S = 10          # seconds either side of a backup (UPS) stretch that belong to the switch-over
+
+
+def harm_query(station, t0, t1, bucket, bks=()):
+    """Harmonics in the range, averaged into buckets (at least 10 s, one station reading), plus stats.
+    The chart shows everything; the stats use only grid readings (not the UPS's output during load-shedding)."""
     rows = harm_rows(station, t0, t1)
     if not rows:
         return None
+    on_ups = lambda t: any(a - BK_EDGE_S <= t <= b + BK_EDGE_S for a, b, _, _ in bks)
     b = max(10, bucket)
     T = []; cols = [[] for _ in HARM_COLS]; acc = None; n = 0; key = None
     for x in rows:
@@ -247,6 +252,9 @@ def harm_query(station, t0, t1, bucket):
         n += 1
     T.append(round((key + 0.5) * b, 1))
     for i in range(len(HARM_COLS)): cols[i].append(round(acc[i] / n, 2))
+    all_rows = rows
+    rows = [x for x in rows if not on_ups(x[0])] or all_rows     # grid only (if anything is left)
+    ups_n = len(all_rows) - len(rows) if rows is not all_rows else 0
     thd = [x[1] for x in rows]; worst = max(rows, key=lambda x: x[1])
     mean = lambda i: round(sum(x[i] for x in rows) / len(rows), 2)
     k, cal = volt_k(station)
@@ -257,7 +265,7 @@ def harm_query(station, t0, t1, bucket):
             "max": round(vmax[0], 1), "max_t": vmax[1],
             "sag_s": 10 * sum(1 for v, _ in vs if v < V_LOW), "swell_s": 10 * sum(1 for v, _ in vs if v > V_HIGH)}
     out = {"t": T, **{c: cols[i] for i, c in enumerate(HARM_COLS)}, "bucket": b, "volt": volt,
-           "stats": {"n": len(rows), "thd_mean": mean(1), "thd_max": round(worst[1], 2), "thd_max_t": worst[0],
+           "stats": {"n": len(rows), "ups_n": ups_n, "thd_mean": mean(1), "thd_max": round(worst[1], 2), "thd_max_t": worst[0],
                      "thd_p95": round(sorted(thd)[int(0.95 * (len(thd) - 1))], 2),
                      "h3": mean(3), "h5": mean(5), "h7": mean(7), "h2": mean(2), "mv": mean(8)}}
     return out
@@ -545,8 +553,11 @@ def range_query(station, t0, t1, points):
         while bk_i < len(bks) and bks[bk_i][1] < t:
             bk_i += 1
         on_bk = s == 0 and bk_i < len(bks) and bks[bk_i][0] <= t
+        # the seconds around a switch to or from backup hold the switch-over itself (a jump between the grid
+        # and the UPS's own frequency), not grid behaviour: keep them out of RoCoF
+        near_bk = any(a - BK_EDGE_S <= t <= b + BK_EDGE_S for a, b, _, _ in bks[max(0, bk_i - 1):bk_i + 2])
         prev_t = t; prev_kind = "backup" if on_bk else "outage" if s == 2 else "ok"
-        if s != 0 or on_bk or (rc_w and not 0.5 < t - rc_w[-1][0] < 1.5):
+        if s != 0 or near_bk or (rc_w and not 0.5 < t - rc_w[-1][0] < 1.5):
             rc_w = []
         if on_bk:
             backup_s += 1
@@ -605,7 +616,7 @@ def range_query(station, t0, t1, points):
                   "gap_s": gap_s, "coverage": round(total / max(1.0, t1 - t0), 4),
                   "rocof_max": None if rc_max is None else round(rc_max, 4), "rocof_t": rc_max_t, "rocof_fast": rc_n},
         "cuts": [[round(a, 3), round(b, 3)] for a, b in cuts_for(station) if b >= t0 and a <= t1][-300:],
-        "harm": harm_query(station, t0, t1, bucket),
+        "harm": harm_query(station, t0, t1, bucket, bks),
         "events": [[round(a, 1), round(b, 1), c] for a, b, c in events[-300:]],
         "backup": [[round(a, 1), round(b, 1), m, live] for a, b, m, live in bks[-200:]],
         "gaps": [[round(a, 1), round(b, 1), k, live] for a, b, k, live in gaps[-300:]],
@@ -3226,7 +3237,7 @@ function harmUpdate(){
     el.innerHTML='<div class="sub pqempty">No harmonics in this range. Stations running firmware v2.0 with the voltage divider on D34 send them every 10 seconds.</div>'; st.innerHTML=''; return }
   const s=h.stats, f2=v=>v.toFixed(2)+' %';
   st.innerHTML=[['THD average',f2(s.thd_mean)],['THD worst',f2(s.thd_max)+' at '+fmtT(s.thd_max_t)],['Below this 95 % of the time',f2(s.thd_p95)],
-    ['3rd · 5th · 7th average',s.h3.toFixed(2)+' · '+s.h5.toFixed(2)+' · '+s.h7.toFixed(2)+' %'],['Measurements',s.n.toLocaleString()+' (every 10 s)']]
+    ['3rd · 5th · 7th average',s.h3.toFixed(2)+' · '+s.h5.toFixed(2)+' · '+s.h7.toFixed(2)+' %'],['Measurements',s.n.toLocaleString()+' (every 10 s)'+(s.ups_n?', not counting '+s.ups_n+' during load-shedding (UPS output)':'')]]
     .map(r=>`<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
   const D=[h.t].concat(HSER.map(x=>h[x[0]]));
   const xs=plot?{min:plot.scales.x.min,max:plot.scales.x.max}:{min:win.from,max:win.to};
@@ -3293,7 +3304,7 @@ function fillPanels(a,b){
     ['Mean',s.mean==null?'–':s.mean.toFixed(4)+' Hz'],['Std dev',s.std==null?'–':(s.std*1000).toFixed(1)+' mHz'],
     ['Fastest change (RoCoF)',s.rocof_max==null?'–':(s.rocof_max>0?'+':'')+s.rocof_max.toFixed(3)+' Hz/s at '+fmtT(s.rocof_t)],
     ['Fast changes (over 0.05 Hz/s)',(s.rocof_fast||0)+' s'],
-    ['Outage time',dur(s.outage_s)],['On backup power',dur(s.backup_s||0)],['No data (station dark)',dur(s.gap_s||0)],['Glitch seconds',s.glitches],['Detail',d.bucket===1?'every second':'1 point per '+dur(d.bucket)]];
+    ['Outage time',dur(s.outage_s)],['Load-shedding (on backup)',dur(s.backup_s||0)+((d.backup||[]).length?' in '+(d.backup||[]).length+' stretch'+((d.backup||[]).length>1?'es':''):'')],['No data (station dark)',dur(s.gap_s||0)],['Glitch seconds',s.glitches],['Detail',d.bucket===1?'every second':'1 point per '+dur(d.bucket)]];
   $('stats').innerHTML=rows.map(r=>`<tr><td class="sub">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('');
   const cuts=(d.cuts||[]).map(c=>({a:+c[0],b:+c[1],used:false}));
   const exactTip=c=>`Timed by the station to the millisecond: last grid cycle at ${fmtT(c.a)}.${String(Math.round(c.a%1*1000)).padStart(3,'0')}, first one back at ${fmtT(c.b)}.${String(Math.round(c.b%1*1000)).padStart(3,'0')}.`;
@@ -3301,7 +3312,7 @@ function fillPanels(a,b){
       if(c){c.used=true;return {a:c.a,b:c.b,dot:'',exact:true,cause:diag(e[2])[0],tip:exactTip(c)}}
       return {a,b,dot:'',cause:diag(e[2])[0],tip:diag(e[2])[1]}})
     .concat(cuts.filter(c=>!c.used).map(c=>({a:c.a,b:c.b,dot:' style="background:#ff8f6b"',exact:true,cause:'Short power interruption',tip:exactTip(c)})))
-    .concat((d.backup||[]).map(e=>({a:+e[0],b:+e[1],dot:' style="background:#a493ff"',cause:'Mains off, on inverter/UPS'+(e[3]?' (now)':''),
+    .concat((d.backup||[]).map(e=>({a:+e[0],b:+e[1],dot:' style="background:#a493ff"',cause:'Load-shedding: mains off, building on backup'+(e[3]?' (now)':''),
       tip:`The reading went flat at ${(+e[2]).toFixed(3)} Hz: that is the inverter's own clock, not the grid. Likely a local power cut or load-shedding.`})))
     .concat((d.gaps||[]).map(g=>({a:+g[0],b:+g[1],dot:' style="background:#4a5878;box-shadow:0 0 0 2px #8494b2 inset"',cause:GAPTXT[g[2]][0]+(g[3]?' (now)':''),tip:GAPTXT[g[2]][1]})))
     .sort((x,y)=>y.a-x.a);
