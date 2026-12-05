@@ -138,8 +138,99 @@ def store_cuts(station, body):
             c.extend(add); c.sort()
 
 
+# ------------------------------------------------------------------ harmonics (v2 stations, every 10 s)
+# '#HAR,unix,thd,h2,h3,h4,h5,h6,h7,wave_mv' -> data/<station>/harm/<day>.csv (one file per UTC day)
+HARM_COLS = ("thd", "h2", "h3", "h4", "h5", "h6", "h7", "mv")
+_harm_cache = {}               # path -> (size, rows)
+
+
+def store_harm(station, body):
+    by_day = {}
+    for ln in body.splitlines():
+        if not ln.startswith("#HAR,"):
+            continue
+        p = ln[5:].split(",")
+        if len(p) != 9:
+            continue
+        try:
+            v = [float(x) for x in p]
+        except ValueError:
+            continue
+        if not (1.6e9 < v[0] < 4e9) or not all(math.isfinite(x) and 0 <= x < 1e5 for x in v[1:]):
+            continue
+        if v[8] < 50:              # under 50 mV at the pin: no real wave reached the sensor, only noise
+            continue
+        by_day.setdefault(day_name(v[0]), []).append(v)
+    if not by_day:
+        return
+    with lock:
+        for day, rows in by_day.items():
+            path = os.path.join(DATA, station, "harm", day + ".csv")
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "a") as fh:
+                for v in rows:
+                    fh.write(f"{v[0]:.3f}," + ",".join(f"{x:.2f}" for x in v[1:8]) + f",{v[8]:.0f}\n")
+
+
+def harm_rows(station, t0, t1):
+    out = []
+    for day in days_between(t0, t1):
+        path = os.path.join(DATA, station, "harm", day + ".csv")
+        try:
+            size = os.path.getsize(path)
+        except OSError:
+            continue
+        c = _harm_cache.get(path)
+        if not c or c[0] != size:
+            rows = []
+            with open(path) as fh:
+                for ln in fh:
+                    try:
+                        rows.append(tuple(float(x) for x in ln.split(",")))
+                    except ValueError:
+                        pass
+            rows.sort()
+            c = (size, rows); _harm_cache[path] = c
+            if len(_harm_cache) > 40:
+                _harm_cache.pop(next(iter(_harm_cache)))
+        out.extend(x for x in c[1] if t0 <= x[0] <= t1 and len(x) == 9 and x[8] >= 50)
+    return out
+
+
+def harm_query(station, t0, t1, bucket):
+    """Harmonics in the range, averaged into buckets (at least 10 s, one station reading), plus stats."""
+    rows = harm_rows(station, t0, t1)
+    if not rows:
+        return None
+    b = max(10, bucket)
+    T = []; cols = [[] for _ in HARM_COLS]; acc = None; n = 0; key = None
+    for x in rows:
+        k = int(x[0] // b)
+        if k != key and n:
+            T.append(round((key + 0.5) * b, 1))
+            for i in range(len(HARM_COLS)): cols[i].append(round(acc[i] / n, 2))
+            if k - key > 3:                    # station silent: a null point so the chart line breaks
+                T.append(round((key + 1.5) * b, 1))
+                for i in range(len(HARM_COLS)): cols[i].append(None)
+            n = 0
+        if n == 0:
+            key = k; acc = [0.0] * len(HARM_COLS)
+        for i in range(len(HARM_COLS)): acc[i] += x[i + 1]
+        n += 1
+    T.append(round((key + 0.5) * b, 1))
+    for i in range(len(HARM_COLS)): cols[i].append(round(acc[i] / n, 2))
+    thd = [x[1] for x in rows]; worst = max(rows, key=lambda x: x[1])
+    mean = lambda i: round(sum(x[i] for x in rows) / len(rows), 2)
+    out = {"t": T, **{c: cols[i] for i, c in enumerate(HARM_COLS)}, "bucket": b,
+           "stats": {"n": len(rows), "thd_mean": mean(1), "thd_max": round(worst[1], 2), "thd_max_t": worst[0],
+                     "thd_p95": round(sorted(thd)[int(0.95 * (len(thd) - 1))], 2),
+                     "h3": mean(3), "h5": mean(5), "h7": mean(7), "h2": mean(2), "mv": mean(8)}}
+    return out
+
+
 def store(station, body):
     store_cuts(station, body)
+    store_harm(station, body)
     rows = sorted(r for r in (parse_line(x) for x in body.splitlines()) if r)
     by_day = {}
     for r in rows:
@@ -453,6 +544,7 @@ def range_query(station, t0, t1, points):
                   "gap_s": gap_s, "coverage": round(total / max(1.0, t1 - t0), 4),
                   "rocof_max": None if rc_max is None else round(rc_max, 4), "rocof_t": rc_max_t, "rocof_fast": rc_n},
         "cuts": [[round(a, 3), round(b, 3)] for a, b in cuts_for(station) if b >= t0 and a <= t1][-300:],
+        "harm": harm_query(station, t0, t1, bucket),
         "events": [[round(a, 1), round(b, 1), c] for a, b, c in events[-300:]],
         "backup": [[round(a, 1), round(b, 1), m, live] for a, b, m, live in bks[-200:]],
         "gaps": [[round(a, 1), round(b, 1), k, live] for a, b, k, live in gaps[-300:]],
@@ -2442,6 +2534,14 @@ main{padding:18px clamp(14px,3vw,32px) 60px;max-width:1400px;margin:0 auto}
 
 /* ---------- lower */
 .lower{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+.pqwrap{margin-bottom:14px}
+.pqhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);gap:18px;align-items:start;margin-bottom:8px}
+.pqhead h2{margin:0 0 6px}.pqwhy{margin:0;max-width:62ch;line-height:1.5}
+.pqstats .kv:first-child{border-top:0;margin-top:0;padding-top:0}
+#hchart{min-height:120px}#hchart .pqempty{padding:34px 4px}
+#hchart .u-legend{font-size:12.5px;color:var(--mut);text-align:left;margin-top:6px}
+#hchart .u-legend th{font-weight:500}#hchart .u-legend td{font-variant-numeric:tabular-nums;color:#e8e6e0}
+@media (max-width:860px){.pqhead{grid-template-columns:1fr}}
 .lower h2{margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left}
 th{color:var(--mut);font-weight:600;font-size:13px}
@@ -2536,6 +2636,15 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
   <ul><li>Drag across the graph to zoom in, or use ＋ / － and the slider. Scroll zooms gently; Shift+scroll moves along the timeline. Double-click resets.</li>
   <li>Red shading: outage. Purple: mains off, socket on an inverter (not grid data). Yellow ticks: glitch seconds.</li>
   <li>Click a row in the table below to jump to it.</li></ul></aside>
+</section>
+<section class="pqwrap">
+ <article class="panel" id="pq" aria-label="Power quality">
+  <div class="pqhead"><div><h2 class="lbl">Power quality: harmonics</h2>
+   <p class="sub pqwhy">How bent the mains wave is. THD under 5 % is healthy and 8 % is the usual limit for low-voltage supply.
+   The 3rd harmonic comes mostly from single-phase electronics (chargers, LED lights, computers); the 5th and 7th mostly from three-phase loads such as motor drives, inverters and large rectifiers.</p></div>
+   <div class="pqstats" id="pqStats"></div></div>
+  <div id="hchart"></div>
+ </article>
 </section>
 <section class="lower">
  <article class="panel"><h2 class="lbl">Outages, backup power and blackouts in this range</h2>
@@ -2857,7 +2966,7 @@ function draw(from,to){
     width:el.clientWidth-12, height:Math.max(360,Math.min(540,innerHeight*0.52)), plugins:[tipPlugin()],
     tzDate:ts=>uPlot.tzDate(new Date(ts*1e3),'Asia/Karachi'),
     legend:{show:false},
-    cursor:{drag:{x:true,y:false,setScale:true},points:{size:9,fill:'#F2A23A',stroke:'#fff',width:1.5}},
+    cursor:{sync:{key:'gp'},drag:{x:true,y:false,setScale:true},points:{size:9,fill:'#F2A23A',stroke:'#fff',width:1.5}},
     scales:{x:{time:true,min:from,max:to},y:{range:(u,mn,mx)=>{if(mn==null)return[49.5,50.5];const p=Math.max(0.01,(mx-mn)*0.12);return[mn-p,mx+p]}}},
     axes:[{stroke:'#8d8b84',grid:{stroke:'#1E2A44'},ticks:{stroke:'#2A3A5C'}},
           {stroke:'#8d8b84',grid:{stroke:'#1E2A44'},ticks:{stroke:'#2A3A5C'},size:64,values:(u,v)=>v.map(x=>x.toFixed(3))}],
@@ -2889,7 +2998,7 @@ function draw(from,to){
         ctx.restore()}],
       setScale:[(u,key)=>{if(key!=='x')return;const a=u.scales.x.min,b=u.scales.x.max;
         const c=clampRange(a,b); if(Math.abs(c[0]-a)>0.5||Math.abs(c[1]-b)>0.5){setTimeout(()=>u.setScale('x',{min:c[0],max:c[1]}),0);return}
-        syncSlider();
+        syncSlider(); if(hplot) hplot.setScale('x',{min:a,max:b});
         if(Math.abs(a-win.from)<1&&Math.abs(b-win.to)<1){view=null;return}
         view={from:a,to:b};$('cRange').textContent=rangeLabel(a,b);
         if(sliding) return; clearTimeout(refetchT);refetchT=setTimeout(()=>refine(a,b),350)}]
@@ -2913,6 +3022,39 @@ function draw(from,to){
   },{passive:false});
 }
 
+// ---- power quality: THD and the 3rd/5th/7th harmonics, on the same time window as the frequency graph
+let hplot=null;
+const HSER=[['thd','THD','#ECE8DF',2.2],['h3','3rd (150 Hz)','#5EC8E5',1.4],['h5','5th (250 Hz)','#7BD389',1.4],['h7','7th (350 Hz)','#F07AA0',1.4]];
+function harmUpdate(){
+  const h=data&&data.harm, el=$('hchart'), st=$('pqStats'); if(!el) return;
+  if(!h||!h.t.length){ if(hplot){hplot.destroy();hplot=null}
+    el.innerHTML='<div class="sub pqempty">No harmonics in this range. Stations running firmware v2.0 with the voltage divider on D34 send them every 10 seconds.</div>'; st.innerHTML=''; return }
+  const s=h.stats, f2=v=>v.toFixed(2)+' %';
+  st.innerHTML=[['THD average',f2(s.thd_mean)],['THD worst',f2(s.thd_max)+' at '+fmtT(s.thd_max_t)],['Below this 95 % of the time',f2(s.thd_p95)],
+    ['3rd · 5th · 7th average',s.h3.toFixed(2)+' · '+s.h5.toFixed(2)+' · '+s.h7.toFixed(2)+' %'],['Measurements',s.n.toLocaleString()+' (every 10 s)']]
+    .map(r=>`<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
+  const D=[h.t].concat(HSER.map(x=>h[x[0]]));
+  const xs=plot?{min:plot.scales.x.min,max:plot.scales.x.max}:{min:win.from,max:win.to};
+  if(hplot){hplot.setData(D,false);hplot.setScale('x',xs);return}
+  el.innerHTML='';
+  const pct=(u,v)=>v==null?'–':v.toFixed(2)+' %';
+  hplot=new uPlot({width:el.clientWidth||900,height:230,
+    tzDate:ts=>uPlot.tzDate(new Date(ts*1e3),'Asia/Karachi'),
+    cursor:{sync:{key:'gp'},drag:{x:false,y:false},points:{size:7,stroke:'#0A1120',width:1.5}},
+    legend:{show:true,live:true},
+    scales:{x:{time:true,min:xs.min,max:xs.max},y:{range:(u,mn,mx)=>[0,Math.max(6,(mx||0)*1.15)]}},
+    axes:[{stroke:'#8d8b84',grid:{stroke:'#1E2A44'},ticks:{stroke:'#2A3A5C'}},
+          {stroke:'#8d8b84',grid:{stroke:'#1E2A44'},ticks:{stroke:'#2A3A5C'},size:52,values:(u,v)=>v.map(x=>x+' %')}],
+    series:[{label:'Time (PKT)',value:(u,v)=>v==null?'–':fmtD(v)+' '+fmtT(v)}].concat(HSER.map(x=>({label:x[1],stroke:x[2],width:x[3],value:pct}))),
+    hooks:{drawClear:[u=>{const ctx=u.ctx,{left,width}=u.bbox,dpr=devicePixelRatio;ctx.save();ctx.setLineDash([4*dpr,4*dpr]);ctx.lineWidth=dpr;
+      ctx.font=`${11*dpr}px system-ui`;
+      for(const [v,c,lb] of [[5,'rgba(240,180,41,.55)','5 % healthy'],[8,'rgba(229,72,77,.6)','8 % limit']]){
+        const y=u.valToPos(v,'y',true); if(y<u.bbox.top) continue;
+        ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left+width,y);ctx.stroke();
+        ctx.fillStyle=c;ctx.fillText(lb,left+width-ctx.measureText(lb).width-6*dpr,y-5*dpr)}
+      ctx.restore()}]}
+  },D,el);
+}
 function exactDur(x){return x<60?x.toFixed(3)+' s':dur(Math.round(x))}
 function fillPanels(a,b){
   const d=data,s=d.stats;
@@ -2939,6 +3081,7 @@ function fillPanels(a,b){
   $('events').innerHTML=ev.length?ev.slice(0,80).map(e=>`<tr class="ev" data-a="${e.a}" data-b="${e.b}"><td><span class="dot"${e.dot}></span>${fmtDT(e.a)}</td><td>${fmtT(e.b)}</td><td>${e.exact?exactDur(e.b-e.a):dur(e.b-e.a+1)}</td><td title="${esc(e.tip)}">${esc(e.cause)}</td></tr>`).join('')
     :'<tr><td colspan="4" class="sub">No outages, backup power or blackouts in this range</td></tr>';
   document.querySelectorAll('tr.ev').forEach(tr=>tr.onclick=()=>{const a=+tr.dataset.a,b=+tr.dataset.b,p=Math.max(60,(b-a)*0.6);plot.setScale('x',{min:a-p,max:b+p})});
+  harmUpdate();
 }
 
 // ---- the live insight orb
@@ -3080,7 +3223,8 @@ $('adminBtn').onclick=openAdmin; $('closeAdmin').onclick=()=>$('adminDlg').close
 $('saveKey').onclick=async()=>{const k=$('gKey').value.trim(),m=$('gModel').value.trim();const body={};if(k)body.gemini_key=k;if(m)body.gemini_model=m;
   const r=await postJSON(base+'/api/admin/settings',body);$('gKey').value='';$('keyState').textContent=r.ok?'Saved.':(r.body.error||'Could not save');if(r.ok)openAdmin()};
 $('revokeAll').onclick=async()=>{if(!window.confirm('Sign out every device, including this one?'))return;await postJSON(base+'/api/admin/revoke',{all:true});location.href=base+'/login'};
-addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(()=>{if(plot)plot.setSize({width:$('chart').clientWidth-12,height:plot.height})},150)});
+addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(()=>{if(plot)plot.setSize({width:$('chart').clientWidth-12,height:plot.height});
+  if(hplot)hplot.setSize({width:$('hchart').clientWidth,height:hplot.height})},150)});
 await loadStations(); preset('live'); liveCards(); loadInsight(); setInterval(liveCards,5000); setInterval(loadStations,60000);
 })();
 """

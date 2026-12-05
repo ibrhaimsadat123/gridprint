@@ -99,6 +99,14 @@ main{padding:18px clamp(14px,3vw,32px) 60px;max-width:1400px;margin:0 auto}
 
 /* ---------- lower */
 .lower{display:grid;grid-template-columns:1.4fr 1fr;gap:14px}
+.pqwrap{margin-bottom:14px}
+.pqhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);gap:18px;align-items:start;margin-bottom:8px}
+.pqhead h2{margin:0 0 6px}.pqwhy{margin:0;max-width:62ch;line-height:1.5}
+.pqstats .kv:first-child{border-top:0;margin-top:0;padding-top:0}
+#hchart{min-height:120px}#hchart .pqempty{padding:34px 4px}
+#hchart .u-legend{font-size:12.5px;color:var(--mut);text-align:left;margin-top:6px}
+#hchart .u-legend th{font-weight:500}#hchart .u-legend td{font-variant-numeric:tabular-nums;color:#e8e6e0}
+@media (max-width:860px){.pqhead{grid-template-columns:1fr}}
 .lower h2{margin:0 0 10px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}td,th{padding:8px 8px;border-bottom:1px solid var(--line);text-align:left}
 th{color:var(--mut);font-weight:600;font-size:13px}
@@ -193,6 +201,15 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
   <ul><li>Drag across the graph to zoom in, or use ＋ / － and the slider. Scroll zooms gently; Shift+scroll moves along the timeline. Double-click resets.</li>
   <li>Red shading: outage. Purple: mains off, socket on an inverter (not grid data). Yellow ticks: glitch seconds.</li>
   <li>Click a row in the table below to jump to it.</li></ul></aside>
+</section>
+<section class="pqwrap">
+ <article class="panel" id="pq" aria-label="Power quality">
+  <div class="pqhead"><div><h2 class="lbl">Power quality: harmonics</h2>
+   <p class="sub pqwhy">How bent the mains wave is. THD under 5 % is healthy and 8 % is the usual limit for low-voltage supply.
+   The 3rd harmonic comes mostly from single-phase electronics (chargers, LED lights, computers); the 5th and 7th mostly from three-phase loads such as motor drives, inverters and large rectifiers.</p></div>
+   <div class="pqstats" id="pqStats"></div></div>
+  <div id="hchart"></div>
+ </article>
 </section>
 <section class="lower">
  <article class="panel"><h2 class="lbl">Outages, backup power and blackouts in this range</h2>

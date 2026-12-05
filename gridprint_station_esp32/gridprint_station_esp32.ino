@@ -1,9 +1,11 @@
-// GridPrint Station, ESP32 firmware v2.0 (parts 1-2: interrupt timing, exact power cuts): measures the grid frequency every second, timestamps it
+// GridPrint Station, ESP32 firmware v2.0 (interrupt timing, exact power cuts, harmonics): measures the grid frequency every second, timestamps it
 // (GPS or internet time) and uploads it to the GridPrint server.
 //
 // Wiring (see the wiring sheet):
 //   PC817 pin 4 (collector) -> D27 (GPIO27)      PC817 pin 3 (emitter) -> GND
 //   optional GPS: PPS -> D26, TXD -> RX2 (GPIO16), RXD -> TX2 (GPIO17), GND -> GND, VCC -> 3V3
+//   voltage sense (harmonics): transformer A -> 30k (3 x 10k) -> e32; e32 -> 1k -> GND; C1 1uF e32(-) -> f32(+);
+//     f32 -> 10k -> 3V3 and 10k -> GND (centres the wave at 1.65 V); f32 -> D34 (GPIO34)
 //   optional status LEDs: D25 -> 330 ohm -> LED A (Wi-Fi) -> GND,  D33 -> 330 ohm -> LED B (Bluetooth) -> GND
 //     LED A: steady = Wi-Fi connected, blinking = searching for Wi-Fi
 //     LED B: off = Bluetooth off, blinking = Bluetooth on (waiting for a phone), steady = phone connected
@@ -14,6 +16,9 @@
 //   unix_time,frequency_hz,pulses,avg_pulse_width_us,status,d2_low_pct
 // plus, after every power cut longer than 100 ms, one line with its exact start and end:
 //   #OUT,unix_time_of_last_cycle_before,unix_time_of_first_cycle_after
+// plus, every 10 s, the shape of the mains wave from D34:
+//   #HAR,unix_time,thd_pct,h2_pct,h3_pct,h4_pct,h5_pct,h6_pct,h7_pct,wave_mv_rms
+// THD counts harmonics 2 to 15; h2..h7 are % of the 50 Hz part; wave_mv_rms is the 50 Hz part at D34.
 // d2_low_pct = % of the second the sense pin was LOW: ~40 to 50 healthy, ~100 stuck LOW
 // (sensor output fault), ~0 stuck HIGH (no mains reaching the sensor).
 //
@@ -80,6 +85,8 @@ const int GPS_TX    = 17;
 const int LED_PIN   = 2;               // blue LED on the board: blinks each second while the grid is seen
 const int LED_WIFI  = 25;              // status LED A (optional)
 const int LED_BT    = 33;              // status LED B (optional)
+const int WAVE_PIN  = 34;              // mains wave through the voltage divider (harmonics)
+const int HARM_EVERY_S = 10;           // one harmonics measurement every 10 s
 
 const int PACKET_SECONDS = 5;          // readings per live upload
 const int OFFLINE_BATCH  = 30;         // readings collected in RAM before each flash write when offline
@@ -99,6 +106,9 @@ const char* STATUS_NAME[] = {"OK", "GLITCH", "OUTAGE"};
 QueueHandle_t queue;
 QueueHandle_t cutQueue;                // exact power cuts (unix start, unix end) for the network task
 struct Cut { int64_t a, b; };     // timer microseconds; turned into unix time once the clock is set
+struct Harm { int64_t us; float thd, h[6], mv; };   // h[0..5] = 2nd..7th harmonic, % of the 50 Hz part
+QueueHandle_t harmQueue;
+TaskHandle_t harmHandle = nullptr;     // woken by the 1-second task every 10 s, right after it has run
 QueueHandle_t relayQueue;              // readings for the phone relay (Bluetooth DATA characteristic)
 volatile bool relayOn = false;         // a phone is subscribed to DATA and uploads for us
 volatile float liveFreq = 0; volatile uint8_t liveStatus = 2; volatile double liveUnix = 0;
@@ -309,6 +319,116 @@ void measureTask(void*) {
     digitalWrite(LED_PIN, (r.status == 0 && blink) ? HIGH : LOW);
     Serial.printf("%.3f,%.4f,%u,%u,%s,%u%s\n", r.unixT, r.freq, r.n, r.width, STATUS_NAME[r.status], r.d2,
                   gpsLocked() ? "  gps" : (clockSet() ? "" : "  (no time yet)"));
+    static int harmCount = 0;
+    if (harmHandle && ++harmCount >= HARM_EVERY_S) { harmCount = 0; xTaskNotifyGive(harmHandle); }
+  }
+}
+
+// ---------------------------------------------------------------- harmonics (core 1, lowest priority)
+// Every 10 s, right after the 1-second reading: sample D34 at 4 kHz for exactly 10 grid cycles (about 0.2 s)
+// and fit the wave with a 1.65 V centre plus sine waves at 1x to 15x the frequency measured that second
+// (a least-squares fit). Unlike a plain FFT, the fit uses each sample's real time, so short pauses (the
+// chip freezes this core for ~0.7 ms now and then while Wi-Fi or flash work) do not bend the result.
+// Nothing is stored: the fit's sums are built as the samples come in (2 KB), and solved at the end.
+// The divider's coupling capacitor C1 passes 50 Hz a little less than the harmonics (C1 with the ~6k
+// around it is a gentle high-pass); that is undone below so THD is not overstated. Set C1_UF to its value.
+const float C1_UF = 1.0f;
+const float HP_HZ = 1.0f / (6.2831853f * 5970.0f * C1_UF * 1e-6f);
+const int HMAX = 15;
+const int NB = 2 * HMAX + 1;                     // centre + cos/sin for each harmonic
+static float harmN[NB * (NB + 1) / 2];           // packed upper triangle of the fit's normal equations
+inline int tri(int i, int j) { return i * NB - i * (i - 1) / 2 + (j - i); }   // i <= j
+
+bool cholSolve(float* A, float* x) {             // A (packed, overwritten) * x = b (b in x on entry)
+  for (int j = 0; j < NB; j++) {
+    float d = A[tri(j, j)];
+    for (int k = 0; k < j; k++) d -= A[tri(k, j)] * A[tri(k, j)];
+    if (d <= 0) return false;
+    d = sqrtf(d); A[tri(j, j)] = d;
+    for (int i = j + 1; i < NB; i++) {
+      float v = A[tri(j, i)];
+      for (int k = 0; k < j; k++) v -= A[tri(k, j)] * A[tri(k, i)];
+      A[tri(j, i)] = v / d;
+    }
+  }
+  for (int i = 0; i < NB; i++) {                 // forward: L y = b  (L = upper^T)
+    float v = x[i];
+    for (int k = 0; k < i; k++) v -= A[tri(k, i)] * x[k];
+    x[i] = v / A[tri(i, i)];
+  }
+  for (int i = NB - 1; i >= 0; i--) {            // back: U x = y
+    float v = x[i];
+    for (int k = i + 1; k < NB; k++) v -= A[tri(i, k)] * x[k];
+    x[i] = v / A[tri(i, i)];
+  }
+  return true;
+}
+
+void harmTask(void*) {
+  analogSetPinAttenuation(WAVE_PIN, ADC_11db);         // 0 to about 3.1 V
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    float f = liveFreq;
+    if (liveStatus != 0 || f < 45 || f > 55) continue;  // no clean grid this second: skip
+    const float T = 10.0f / f;                         // seconds, exactly 10 cycles
+    const int64_t stepUs = 250;                        // 4 kHz
+    float rhs[NB] = {0}, bv[NB];
+    for (int i = 0; i < NB * (NB + 1) / 2; i++) harmN[i] = 0;
+    int64_t maxStep = 0;
+    double sum = 0; int n = 0, vmin = 9999, vmax = 0;
+    int64_t t0 = esp_timer_get_time(), prevUs = t0, next = t0;
+    for (;;) {
+      int64_t now;
+      while ((now = esp_timer_get_time()) < next) {}
+      int mv = analogReadMilliVolts(WAVE_PIN);
+      float t = (now - t0) * 1e-6f;
+      if (t >= T) break;
+      if (n > 0 && now - prevUs > maxStep) maxStep = now - prevUs;
+      prevUs = now;
+      float x = (float)(mv - 1650);                    // around the nominal centre (keeps the sums small)
+      float c1 = cosf(6.2831853f * f * t), s1 = sinf(6.2831853f * f * t);
+      float ck = c1, sk = s1;
+      bv[0] = 1;
+      for (int k = 1; k <= HMAX; k++) {                // cos/sin of k x angle by repeated rotation
+        bv[2 * k - 1] = ck; bv[2 * k] = sk;
+        float c2 = ck * c1 - sk * s1; sk = sk * c1 + ck * s1; ck = c2;
+      }
+      float* p = harmN;
+      for (int i = 0; i < NB; i++) {
+        float bi = bv[i];
+        rhs[i] += bi * x;
+        for (int j = i; j < NB; j++) *p++ += bi * bv[j];
+      }
+      sum += x; n++;
+      if (mv < vmin) vmin = mv;
+      if (mv > vmax) vmax = mv;
+      next += stepUs;
+      if (next < now) next = now + stepUs;             // fell behind (core held up): carry on from here
+    }
+    if (n < 400) continue;
+    if (maxStep > 5000) { Serial.printf("# harmonics: skipped, sampling was held up %lld us\n", (long long)maxStep); continue; }
+    if (!cholSolve(harmN, rhs)) { Serial.println("# harmonics: skipped, fit failed"); continue; }
+    float a[HMAX + 1];
+    for (int k = 1; k <= HMAX; k++) {
+      float fk = k * f;
+      a[k] = sqrtf(rhs[2 * k - 1] * rhs[2 * k - 1] + rhs[2 * k] * rhs[2 * k]) * sqrtf(1 + (HP_HZ / fk) * (HP_HZ / fk));   // undo the high-pass
+    }
+    if (a[1] <= 0) continue;
+    float hs = 0;
+    for (int k = 2; k <= HMAX; k++) hs += a[k] * a[k];
+    Harm h;
+    h.us = t0;
+    h.thd = 100 * sqrtf(hs) / a[1];
+    for (int k = 2; k <= 7; k++) h.h[k - 2] = 100 * a[k] / a[1];
+    h.mv = sqrtf(rhs[1] * rhs[1] + rhs[2] * rhs[2]) / 1.41421356f;   // 50 Hz part at the pin, rms
+    Serial.printf("# harmonics: THD %.2f %% | H2 %.2f H3 %.2f H5 %.2f H7 %.2f %% | wave %.0f mV rms at D34, %.2f to %.2f V, centre %.2f V, %d samples, longest pause %lld us\n",
+                  h.thd, h.h[0], h.h[1], h.h[3], h.h[5], h.mv, vmin / 1000.0, vmax / 1000.0, (sum / n + 1650) / 1000.0, n, (long long)maxStep);
+    if (vmin < 150 || vmax > 3050) Serial.println("# harmonics: WARNING wave reaches the edge of the ADC range, reading clipped");
+    if (h.mv < 50) {                                   // only noise on D34: nothing worth sending
+      Serial.println("# harmonics: no mains wave on D34 (under 50 mV), not sent. Check C1 and the 3 x 10k chain");
+      continue;
+    }
+    xQueueSend(harmQueue, &h, 0);
   }
 }
 
@@ -504,6 +624,13 @@ void netTask(void*) {
       char cl[48];
       snprintf(cl, sizeof(cl), "#OUT,%.3f,%.3f\n", a, b);
       packet += cl;
+    }
+    Harm hm;
+    while (xQueueReceive(harmQueue, &hm, 0) == pdTRUE) {
+      char hl[96];
+      snprintf(hl, sizeof(hl), "#HAR,%.3f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.0f\n", unixAt(hm.us), hm.thd,
+               hm.h[0], hm.h[1], hm.h[2], hm.h[3], hm.h[4], hm.h[5], hm.mv);
+      packet += hl;
     }
     Reading r;
     if (xQueueReceive(queue, &r, pdMS_TO_TICKS(300)) == pdTRUE) {
@@ -716,9 +843,11 @@ void setup() {
   queue = xQueueCreate(QUEUE_LEN, sizeof(Reading));
   relayQueue = xQueueCreate(20, sizeof(Reading));
   cutQueue = xQueueCreate(8, sizeof(Cut));
-  if (!queue || !relayQueue || !cutQueue) Serial.println("# ERROR: no memory for the reading queues");
+  harmQueue = xQueueCreate(6, sizeof(Harm));
+  if (!queue || !relayQueue || !cutQueue || !harmQueue) Serial.println("# ERROR: no memory for the reading queues");
   if (xTaskCreatePinnedToCore(measureTask, "measure", 4096, nullptr, 3, nullptr, 1) != pdPASS) Serial.println("# ERROR: measure task did not start");
   if (xTaskCreatePinnedToCore(gpsTask, "gps", 3072, nullptr, 2, nullptr, 1) != pdPASS) Serial.println("# ERROR: gps task did not start");
+  if (xTaskCreatePinnedToCore(harmTask, "harm", 3072, nullptr, 1, &harmHandle, 1) != pdPASS) Serial.println("# ERROR: harmonics task did not start");
   if (xTaskCreatePinnedToCore(netTask, "net", 8192, nullptr, 1, nullptr, 0) != pdPASS) Serial.println("# ERROR: network task did not start");
   if (xTaskCreatePinnedToCore(bleTask, "ble", 4096, nullptr, 1, nullptr, 0) != pdPASS) Serial.println("# ERROR: bluetooth task did not start");
   if (xTaskCreatePinnedToCore(ledTask, "leds", 2048, nullptr, 1, nullptr, 0) != pdPASS) Serial.println("# ERROR: LED task did not start");
