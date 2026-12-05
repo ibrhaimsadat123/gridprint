@@ -197,6 +197,34 @@ def harm_rows(station, t0, t1):
     return out
 
 
+# ------------------------------------------------------------------ mains voltage (from the harmonics data)
+# The 50 Hz part of the wave at D34 (wave_mv) follows the socket voltage, through the transformer and the
+# divider. Volts per mV differ a little per station (transformer, resistors), so an admin calibrates each
+# station once against a known voltage. Until then a typical factor gives an estimate: a 230:12 V
+# transformer reads ~14.2 V unloaded on ~242 V mains, which gave ~343 mV at isb-01, i.e. ~0.706 V per mV.
+VOLT_K_DEFAULT = 0.706
+V_NOM, V_LOW, V_HIGH = 230.0, 207.0, 253.0          # 230 V +/- 10 %
+
+
+def volt_k(station):
+    c = _read_json("voltage_cal.json", {}).get(station)
+    return (c["k"], True) if isinstance(c, dict) and c.get("k") else (VOLT_K_DEFAULT, False)
+
+
+def volt_calibrate(station, volts):
+    now = time.time()
+    rows = harm_rows(station, now - 180, now + 5)
+    if len(rows) < 3:
+        return None, "No recent wave readings from this station (it needs to have run for 3 minutes)."
+    mv = sum(x[8] for x in rows[-6:]) / len(rows[-6:])
+    k = volts / mv
+    with lock:
+        c = _read_json("voltage_cal.json", {})
+        c[station] = {"k": k, "volts": volts, "mv": round(mv, 1), "t": now}
+        _write_json("voltage_cal.json", c)
+    return {"k": round(k, 4), "mv": round(mv, 1)}, None
+
+
 def harm_query(station, t0, t1, bucket):
     """Harmonics in the range, averaged into buckets (at least 10 s, one station reading), plus stats."""
     rows = harm_rows(station, t0, t1)
@@ -221,7 +249,14 @@ def harm_query(station, t0, t1, bucket):
     for i in range(len(HARM_COLS)): cols[i].append(round(acc[i] / n, 2))
     thd = [x[1] for x in rows]; worst = max(rows, key=lambda x: x[1])
     mean = lambda i: round(sum(x[i] for x in rows) / len(rows), 2)
-    out = {"t": T, **{c: cols[i] for i, c in enumerate(HARM_COLS)}, "bucket": b,
+    k, cal = volt_k(station)
+    vs = [(x[8] * k, x[0]) for x in rows]
+    vmin = min(vs); vmax = max(vs)
+    volt = {"k": round(k, 4), "calibrated": cal, "nominal": V_NOM, "low": V_LOW, "high": V_HIGH,
+            "mean": round(sum(v for v, _ in vs) / len(vs), 1), "min": round(vmin[0], 1), "min_t": vmin[1],
+            "max": round(vmax[0], 1), "max_t": vmax[1],
+            "sag_s": 10 * sum(1 for v, _ in vs if v < V_LOW), "swell_s": 10 * sum(1 for v, _ in vs if v > V_HIGH)}
+    out = {"t": T, **{c: cols[i] for i, c in enumerate(HARM_COLS)}, "bucket": b, "volt": volt,
            "stats": {"n": len(rows), "thd_mean": mean(1), "thd_max": round(worst[1], 2), "thd_max_t": worst[0],
                      "thd_p95": round(sorted(thd)[int(0.95 * (len(thd) - 1))], 2),
                      "h3": mean(3), "h5": mean(5), "h7": mean(7), "h2": mean(2), "mv": mean(8)}}
@@ -1573,6 +1608,16 @@ def route(req):
                 return J({"error": "bad relay"}, 400)
             body = "\n".join(x for x in lines if isinstance(x, str) and len(x) <= 80)
             return J({"ok": True, "stored": store(station, body)})
+        if path == PREFIX + "/api/admin/calibrate":         # {"station": "isb-01", "volts": 228}
+            station = str(data.get("station", ""))
+            try:
+                volts = float(data.get("volts", 0))
+            except (TypeError, ValueError):
+                volts = 0
+            if not STATION_RE.match(station) or not 150 <= volts <= 280:
+                return J({"error": "Enter the socket voltage in volts (150 to 280)."}, 400)
+            res, err = volt_calibrate(station, volts)
+            return J({"ok": True, **res}) if res else J({"error": err}, 400)
         if path == PREFIX + "/api/admin/firmware/cancel":   # stop offering the uploaded version
             with lock:
                 for n in ("firmware.json", "firmware.bin"):
@@ -2669,7 +2714,8 @@ main{padding:18px clamp(14px,3vw,32px) 60px;max-width:1400px;margin:0 auto}
 .pqhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);gap:18px;align-items:start;margin-bottom:8px}
 .pqhead h2{margin:0 0 6px}.pqwhy{margin:0;max-width:62ch;line-height:1.5}
 .pqstats .kv:first-child{border-top:0;margin-top:0;padding-top:0}
-#hchart{min-height:120px}#hchart .pqempty{padding:34px 4px}
+#hchart,#vchart{min-height:120px}#hchart .pqempty,#vchart .pqempty{padding:34px 4px}
+#vchart .u-legend{font-size:12.5px;color:var(--mut);text-align:left;margin-top:6px}#vchart .u-legend td{font-variant-numeric:tabular-nums;color:#e8e6e0}
 #hchart .u-legend{font-size:12.5px;color:var(--mut);text-align:left;margin-top:6px}
 #hchart .u-legend th{font-weight:500}#hchart .u-legend td{font-variant-numeric:tabular-nums;color:#e8e6e0}
 @media (max-width:860px){.pqhead{grid-template-columns:1fr}}
@@ -2775,6 +2821,17 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
    The 3rd harmonic comes mostly from single-phase electronics (chargers, LED lights, computers); the 5th and 7th mostly from three-phase loads such as motor drives, inverters and large rectifiers.</p></div>
    <div class="pqstats" id="pqStats"></div></div>
   <div id="hchart"></div>
+ </article>
+</section>
+<section class="pqwrap">
+ <article class="panel" id="mv" aria-label="Mains voltage">
+  <div class="pqhead"><div><h2 class="lbl">Mains voltage</h2>
+   <p class="sub pqwhy">The socket voltage, read from the same mains wave as the harmonics (every 10 seconds). Pakistan's supply is 230 V; within 10 % (207 to 253 V) is acceptable. Long stretches below 207 V are sags (overloaded lines, evening peak); above 253 V are swells. <span id="vCal"></span></p>
+   <div class="adminonly" id="calBox" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+    <input id="calV" type="number" min="150" max="280" step="1" placeholder="Socket voltage now, e.g. 228" style="width:230px" aria-label="Socket voltage now in volts">
+    <button id="calGo">Calibrate this station</button><span id="calMsg" class="sub"></span></div></div>
+   <div class="pqstats" id="vStats"></div></div>
+  <div id="vchart"></div>
  </article>
 </section>
 <section class="lower">
@@ -3136,7 +3193,7 @@ function draw(from,to){
         ctx.restore()}],
       setScale:[(u,key)=>{if(key!=='x')return;const a=u.scales.x.min,b=u.scales.x.max;
         const c=clampRange(a,b); if(Math.abs(c[0]-a)>0.5||Math.abs(c[1]-b)>0.5){setTimeout(()=>u.setScale('x',{min:c[0],max:c[1]}),0);return}
-        syncSlider(); if(hplot) hplot.setScale('x',{min:a,max:b});
+        syncSlider(); if(hplot) hplot.setScale('x',{min:a,max:b}); if(vplot) vplot.setScale('x',{min:a,max:b});
         if(Math.abs(a-win.from)<1&&Math.abs(b-win.to)<1){view=null;return}
         view={from:a,to:b};$('cRange').textContent=rangeLabel(a,b);
         if(sliding) return; clearTimeout(refetchT);refetchT=setTimeout(()=>refine(a,b),350)}]
@@ -3193,6 +3250,38 @@ function harmUpdate(){
       ctx.restore()}]}
   },D,el);
 }
+// ---- mains voltage, from the 50 Hz wave level the harmonics measurement already sends
+let vplot=null;
+function voltUpdate(){
+  const h=data&&data.harm, el=$('vchart'), st=$('vStats'); if(!el) return;
+  if(!h||!h.t.length||!h.volt){ if(vplot){vplot.destroy();vplot=null}
+    el.innerHTML='<div class="sub pqempty">No voltage readings in this range. They come with the harmonics from stations on firmware v2.0 or newer.</div>'; st.innerHTML=''; $('vCal').textContent=''; return }
+  const v=h.volt, V=h.mv.map(x=>x==null?null:Math.round(x*v.k*10)/10);
+  $('vCal').textContent=v.calibrated?'Calibrated for this station.':'Not calibrated yet: these are estimates (within about 10 %) until an admin enters one known reading below.';
+  st.innerHTML=[['Average',v.mean.toFixed(1)+' V'],['Lowest',v.min.toFixed(1)+' V at '+fmtT(v.min_t)],['Highest',v.max.toFixed(1)+' V at '+fmtT(v.max_t)],
+    ['Below 207 V (sag)',dur(v.sag_s)],['Above 253 V (swell)',dur(v.swell_s)]].map(r=>`<div class="kv"><span>${esc(r[0])}</span><b>${esc(r[1])}</b></div>`).join('');
+  const D=[h.t,V];
+  const xs=plot?{min:plot.scales.x.min,max:plot.scales.x.max}:{min:win.from,max:win.to};
+  if(vplot){vplot.setData(D,false);vplot.setScale('x',xs);return}
+  el.innerHTML='';
+  vplot=new uPlot({width:el.clientWidth||900,height:220,
+    tzDate:ts=>uPlot.tzDate(new Date(ts*1e3),'Asia/Karachi'),
+    cursor:{sync:{key:'gp'},drag:{x:false,y:false},points:{size:7,stroke:'#0A1120',width:1.5}},
+    legend:{show:true,live:true},
+    scales:{x:{time:true,min:xs.min,max:xs.max},y:{range:(u,mn,mx)=>{const lo=Math.min(200,(mn||230)-5),hi=Math.max(260,(mx||230)+5);return[lo,hi]}}},
+    axes:[{stroke:'#8d8b84',grid:{stroke:'#1E2A44'},ticks:{stroke:'#2A3A5C'}},
+          {stroke:'#8d8b84',grid:{stroke:'#1E2A44'},ticks:{stroke:'#2A3A5C'},size:52,values:(u,vv)=>vv.map(x=>x+' V')}],
+    series:[{label:'Time (PKT)',value:(u,x)=>x==null?'–':fmtD(x)+' '+fmtT(x)},
+            {label:v.calibrated?'Mains voltage':'Mains voltage (estimate)',stroke:'#8FD3FF',width:1.8,value:(u,x)=>x==null?'–':x.toFixed(1)+' V'}],
+    hooks:{drawClear:[u=>{const ctx=u.ctx,{left,width}=u.bbox,dpr=devicePixelRatio;ctx.save();ctx.setLineDash([4*dpr,4*dpr]);ctx.lineWidth=dpr;
+      ctx.font=`${11*dpr}px system-ui`;
+      for(const [y0,c,lb] of [[230,'rgba(141,139,132,.6)','230 V'],[207,'rgba(229,72,77,.6)','207 V (-10 %)'],[253,'rgba(229,72,77,.6)','253 V (+10 %)']]){
+        const y=u.valToPos(y0,'y',true); if(y<u.bbox.top||y>u.bbox.top+u.bbox.height) continue;
+        ctx.strokeStyle=c;ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left+width,y);ctx.stroke();
+        ctx.fillStyle=c;ctx.fillText(lb,left+width-ctx.measureText(lb).width-6*dpr,y-5*dpr)}
+      ctx.restore()}]}
+  },D,el);
+}
 function exactDur(x){return x<60?x.toFixed(3)+' s':dur(Math.round(x))}
 function fillPanels(a,b){
   const d=data,s=d.stats;
@@ -3219,7 +3308,7 @@ function fillPanels(a,b){
   $('events').innerHTML=ev.length?ev.slice(0,80).map(e=>`<tr class="ev" data-a="${e.a}" data-b="${e.b}"><td><span class="dot"${e.dot}></span>${fmtDT(e.a)}</td><td>${fmtT(e.b)}</td><td>${e.exact?exactDur(e.b-e.a):dur(e.b-e.a+1)}</td><td title="${esc(e.tip)}">${esc(e.cause)}</td></tr>`).join('')
     :'<tr><td colspan="4" class="sub">No outages, backup power or blackouts in this range</td></tr>';
   document.querySelectorAll('tr.ev').forEach(tr=>tr.onclick=()=>{const a=+tr.dataset.a,b=+tr.dataset.b,p=Math.max(60,(b-a)*0.6);plot.setScale('x',{min:a-p,max:b+p})});
-  harmUpdate();
+  harmUpdate(); voltUpdate();
 }
 
 // ---- the live insight orb
@@ -3387,7 +3476,14 @@ $('saveKey').onclick=async()=>{const k=$('gKey').value.trim(),m=$('gModel').valu
   const r=await postJSON(base+'/api/admin/settings',body);$('gKey').value='';$('keyState').textContent=r.ok?'Saved.':(r.body.error||'Could not save');if(r.ok)openAdmin()};
 $('revokeAll').onclick=async()=>{if(!window.confirm('Sign out every device, including this one?'))return;await postJSON(base+'/api/admin/revoke',{all:true});location.href=base+'/login'};
 addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(()=>{if(plot)plot.setSize({width:$('chart').clientWidth-12,height:plot.height});
-  if(hplot)hplot.setSize({width:$('hchart').clientWidth,height:hplot.height})},150)});
+  if(hplot)hplot.setSize({width:$('hchart').clientWidth,height:hplot.height});
+  if(vplot)vplot.setSize({width:$('vchart').clientWidth,height:vplot.height})},150)});
+$('calGo').onclick=async()=>{const v=parseFloat($('calV').value);
+  if(!(v>=150&&v<=280)){$('calMsg').textContent='Enter the socket voltage in volts, 150 to 280.';return}
+  if(!window.confirm(`Set ${station} to read ${v} V right now?`))return;
+  const r=await postJSON(base+'/api/admin/calibrate',{station,volts:v});
+  $('calMsg').textContent=r.ok?`Calibrated (${r.body.mv} mV = ${v} V). Refreshing...`:(r.body.error||'Could not calibrate');
+  if(r.ok){$('calV').value='';refine(plot.scales.x.min,plot.scales.x.max)}};
 await loadStations(); preset('live'); liveCards(); loadInsight(); setInterval(liveCards,5000); setInterval(loadStations,60000);
 })();
 """

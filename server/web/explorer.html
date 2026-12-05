@@ -103,7 +103,8 @@ main{padding:18px clamp(14px,3vw,32px) 60px;max-width:1400px;margin:0 auto}
 .pqhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(260px,380px);gap:18px;align-items:start;margin-bottom:8px}
 .pqhead h2{margin:0 0 6px}.pqwhy{margin:0;max-width:62ch;line-height:1.5}
 .pqstats .kv:first-child{border-top:0;margin-top:0;padding-top:0}
-#hchart{min-height:120px}#hchart .pqempty{padding:34px 4px}
+#hchart,#vchart{min-height:120px}#hchart .pqempty,#vchart .pqempty{padding:34px 4px}
+#vchart .u-legend{font-size:12.5px;color:var(--mut);text-align:left;margin-top:6px}#vchart .u-legend td{font-variant-numeric:tabular-nums;color:#e8e6e0}
 #hchart .u-legend{font-size:12.5px;color:var(--mut);text-align:left;margin-top:6px}
 #hchart .u-legend th{font-weight:500}#hchart .u-legend td{font-variant-numeric:tabular-nums;color:#e8e6e0}
 @media (max-width:860px){.pqhead{grid-template-columns:1fr}}
@@ -209,6 +210,17 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
    The 3rd harmonic comes mostly from single-phase electronics (chargers, LED lights, computers); the 5th and 7th mostly from three-phase loads such as motor drives, inverters and large rectifiers.</p></div>
    <div class="pqstats" id="pqStats"></div></div>
   <div id="hchart"></div>
+ </article>
+</section>
+<section class="pqwrap">
+ <article class="panel" id="mv" aria-label="Mains voltage">
+  <div class="pqhead"><div><h2 class="lbl">Mains voltage</h2>
+   <p class="sub pqwhy">The socket voltage, read from the same mains wave as the harmonics (every 10 seconds). Pakistan's supply is 230 V; within 10 % (207 to 253 V) is acceptable. Long stretches below 207 V are sags (overloaded lines, evening peak); above 253 V are swells. <span id="vCal"></span></p>
+   <div class="adminonly" id="calBox" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px">
+    <input id="calV" type="number" min="150" max="280" step="1" placeholder="Socket voltage now, e.g. 228" style="width:230px" aria-label="Socket voltage now in volts">
+    <button id="calGo">Calibrate this station</button><span id="calMsg" class="sub"></span></div></div>
+   <div class="pqstats" id="vStats"></div></div>
+  <div id="vchart"></div>
  </article>
 </section>
 <section class="lower">

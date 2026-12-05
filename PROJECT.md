@@ -1,280 +1,262 @@
 # GridPrint: full project context (handover file)
 
-This file is the single source of context for GridPrint. It is written so that a new Claude session (or any developer) can read it once and continue the work without the earlier chat history. It covers what the project is, what exists, how every part works, what went wrong and how it was fixed, how to test and deploy, and what comes next.
+This file is the single source of context for GridPrint. A new Claude session (or any developer) should read it once and be able to continue without the earlier chat history. It covers what the project is, what exists, how every part works, what went wrong and how it was fixed, how to test and deploy, and what comes next.
 
-Last updated: 28 Nov 2026, about 18:30 PKT.
+Last updated: 6 Dec 2026, about 02:00 PKT (end of the firmware v2 / remote update / voltage session).
+
+---
+
+## 0. Quick start for a new session
+
+1. Read this whole file. The code is at https://github.com/ibrhaimsadat123/gridprint (branch `master`).
+2. Ibrahim's rules: casual and direct; wants depth and original ideas; **no em-dashes in documents**; he is still new to git and tooling, so explain commands step by step; **commit or push only when he asks**; never print or commit secrets.
+3. The most recent work in progress is **section 13: the Fabricate PCB**. The open to-dos for the live station are in **section 12**.
+4. Things that are deliberately **not** in GitHub (and must not be pasted into chat): `secrets.h` (Wi-Fi, station token, setup PIN; it lives only on Ibrahim's laptop), the PythonAnywhere WSGI header (token, password hashes), site passwords, the Gemini key.
 
 ---
 
 ## 1. Who and what
 
-- **Builders:** Ibrahim Sadat (B.S. Mathematics, NUST Islamabad, first year, 18) and his roommate Abdullah Habib (mechanical engineering). Ibrahim does the code, maths and hardware; Abdullah is the engineer on the team.
-- **Context:** GridPrint is Ibrahim's **Hack Club Crossroads** project. It is open source. Ibrahim tracks coding time with **Hackatime** (in VS Code), so some code is intentionally left for him to type himself (see section 11).
-- **GitHub:** https://github.com/ibrhaimsadat123/gridprint (note the username spelling: `ibrhaimsadat123`). Default branch `master`.
-- **Live site:** https://ibrahimsadat123.pythonanywhere.com/gridprint (PythonAnywhere free account, username `ibrahimsadat123`; note this spelling is different from the GitHub one). The account must be renewed before **27 Dec 2026** or the web app is disabled. Planned move to Hack Club Nest once approved.
-- **Ibrahim's working style:** casual and direct, wants depth and original, dramatic visual design (not generic templates). **No em-dashes in documents.** He is a beginner with git and tooling, so explain commands. Commit or push only when he asks.
+- **Builders:** Ibrahim Sadat (B.S. Mathematics, NUST Islamabad, first year, 18, birthday 26 March, turns 19 in March 2027) and his roommate Abdullah Habib (mechanical engineering).
+- **Context:** GridPrint started as Ibrahim's Hack Club Crossroads project. It is open source. Funding is tight; current funding plan is **Hack Club Fabricate** (section 13).
+- **GitHub:** https://github.com/ibrhaimsadat123/gridprint (username spelling `ibrhaimsadat123`).
+- **Live site:** https://ibrahimsadat123.pythonanywhere.com/gridprint (PythonAnywhere free account `ibrahimsadat123`, note the different spelling). **Renew before 27 Dec 2026** or the web app is disabled.
+- **Laptop:** Windows, project folder `C:\Users\LENOVO\Desktop\gridprint\` (subfolders `gridprint_station_esp32\`, `server\`). Arduino IDE 2 with **ESP32 board package 4.0.0**.
 
 ### The idea in one paragraph
 
-Every electrical grid runs at a nominal 50 Hz (Pakistan) but the real frequency wanders by tens of mHz from second to second as supply and demand change. That wander is the same everywhere on one synchronous grid and cannot be predicted or faked afterwards. Recordings made near mains electricity pick it up as a faint hum (and its harmonics at 100, 150, 200, 250, 300 Hz). This is called **ENF (Electric Network Frequency) analysis**. GridPrint logs the true grid frequency with a hardware reference station, extracts the hum from a recording, and slides it along the log to find **when** the recording was made (and, with more stations, which grid it was made on). Uses: verifying videos and audio, detecting edits and splices, dating evidence.
+Every grid runs at a nominal 50 Hz (Pakistan) but the real frequency wanders by tens of mHz second to second. That wander is the same everywhere on one synchronous grid and cannot be faked afterwards. Recordings made near mains pick it up as a faint hum (and harmonics at 100 to 300 Hz). This is **ENF (Electric Network Frequency) analysis**. GridPrint logs the true grid frequency with hardware reference stations, extracts the hum from a recording, and slides it along the log to find **when** (and with more stations, **where**) the recording was made. The stations now also measure power quality: exact power cuts, RoCoF, harmonics/THD and mains voltage.
 
 ---
 
-## 2. Current status (28 Nov 2026)
+## 2. Current status (6 Dec 2026)
 
 | Piece | State |
 |---|---|
-| Phase 0: can a mic hear the grid? | Done. Two laptops on different floors, correlation 0.99. Phone videos carry it too. |
-| Station isb-01 (Islamabad hostel room) | Built and was live from 05:51 PKT 28 Nov. **Went offline around 10:08 AM 28 Nov.** Its last state was "on inverter since ~9:00", most likely the inverter battery or the Wi-Fi router lost power. Not caused by any deploy. Needs a physical check (power, router, USB). |
-| Server + private explorer | Live on PythonAnywhere. Login only. |
-| Public homepage with WebGL hero | Live at `/gridprint`. |
-| Team / contact page + wave page transitions | Live (deployed 28 Nov evening). |
-| Backup power (inverter/UPS) detection | Live. |
-| Probable-cause engine (~80 rules) | Live, shown in the insight orb hover. |
-| AI reports (Gemini) | Live, admin feature. |
-| **Proof of matching, original phone video** | Done: A1 iPhone video (50 min) matched to the station: fit 0.92, start within 1 s of the file's metadata. |
-| **Proof of matching, WhatsApp-compressed copy** | Done: 19:34 WhatsApp copy, no metadata, blind search over 07:40 to 09:00 found 08:18:44 with fit 0.995 (runner-up 0.786). |
-| `match.py` (user-facing time-finding tool) | **Not written yet**; designed, waiting for Ibrahim to type it (Hackatime). |
-| Second station (Lahore) | Not started. |
+| Phase 0: can a mic hear the grid? | Done (two laptops, correlation 0.99; phone video matched to the station at fit 0.92, WhatsApp copy at 0.995). |
+| Station **isb-01** (Islamabad hostel room) | **ESP32, firmware 2.2.1, live and healthy.** Last 12 h: 100 % coverage, every harmonics reading arrived. On a breadboard. |
+| Station **isb-02** | Old v1 hardware (Arduino UNO + WiFi / ESP8266 uplink, frequency only). Cannot do remote updates. |
+| Station **lhr-01** (Lahore) | Not built yet. Will be the first PCB station (section 13). |
+| Server + private explorer | Live. Harmonics panel, mains voltage panel, exact cut times, RoCoF, remote firmware admin. |
+| Remote firmware updates | **Working**: isb-01 updated itself from 2.2.0 to 2.2.1 over the internet on 5 Dec. |
+| Voltage calibration | Not done yet (values are estimates, about 10 % accuracy). |
+| GPS on isb-01 | Antenna connected but **0 satellites**; being diagnosed (section 12). |
+| `match.py` (time-finding tool) | Still not written (Ibrahim types it himself for Hackatime). |
+| Fabricate PCB | **Just started**: decisions made, waiting for KiCad install and module photos (section 13). |
 
 ---
 
 ## 3. Repository map
 
 ```
-README.md                      public README with the dev journal (Days 1 to 6) and screenshots
-PROJECT.md                     this file
-gridprint_core.py              shared DSP engine: load any audio/video, track the hum (hum_trace), judge strength
-hum_test.py                    record from the laptop mic and plot the hum (Day 1)
-compare.py                     do two simultaneous recordings share the same wobble? (Day 2)
-extract.py                     is the grid in this file? checks 5 harmonics, verdict strong/weak/none (Day 4)
-gridprint_station_uno/         ATmega328P firmware: counts grid cycles, one line per second
-gridprint_uplink/              ESP8266 firmware: NTP time, offline flash buffer, HTTPS upload every 5 s
-  secrets.example.h            template; real secrets.h is gitignored and must NEVER be committed
-server/gridprint_server.py     the whole backend + all pages in ONE file (stdlib only, WSGI + standalone)
-server/uplot.min.js/.css       uPlot 1.6.31 (also loaded from jsDelivr with SRI)
-server/web/                    editable sources of the pages that are embedded into the server file:
-  home.html, home.js           public homepage (WebGL terrain, scroll story, proof chart)
-  explorer.html, app-fx.js     private explorer layout + motion layer
-  team.html, team.js           public team/contact page
-  wave.js                      shared wave page transition
-  proof.json                   data for the homepage proof chart (A1 phone vs station)
-  ibrahim.webp                 Ibrahim's profile photo (520x520, ~15 KB)
-tools/build_server.py          injects server/web/* into server/gridprint_server.py
-docs/                          README screenshots
-compare_*.png                  Day 2 result plots
+README.md                        public README with dev journal and screenshots
+PROJECT.md                       this file
+gridprint_core.py, hum_test.py, compare.py, extract.py   audio-side DSP (Phase 0)
+gridprint_station_esp32/         CURRENT station firmware (ESP32)
+  gridprint_station_esp32.ino    firmware 2.2.1 (~1,000 lines)
+  partitions.csv                 flash layout: two 1.5 MB program slots + 960 KB offline storage
+  secrets.example.h              template; the real secrets.h is gitignored
+gridprint_station_uno/           old v1 ATmega firmware (isb-02)
+gridprint_uplink/                old v1 ESP8266 uplink (isb-02)
+server/gridprint_server.py       the whole backend + all pages in ONE file (Python stdlib only)
+server/web/                      editable page sources injected into the server file
+tools/build_server.py            injects server/web/* into server/gridprint_server.py
+tools/wiring/gen_bb.py           generates the isb-01 v2 breadboard diagram (HTML/SVG)
+docs/                            README screenshots
 ```
-
-**Not in git (on purpose):** recordings (`*.MOV *.mp4 *.m4a *.wav *.ogg *.opus`), `*.npy` arrays, `secrets.h`, the PythonAnywhere WSGI header (holds the token, password hashes and Gemini key). Ibrahim's private test videos live on his Mac in `~/Desktop/gridprint/videos/` (`a1_quiet.MOV` 952 MB, `a1_quiet_audio.m4a`, `a1_quiet_wa.mp4`, `a1_quiet_wa_audio.flac`).
 
 ---
 
-## 4. Hardware: GridPrint Station v0 (isb-01)
+## 4. Station hardware: isb-01 v2 (ESP32, breadboard)
 
-```
-mains socket -> boxed 230 V / 12 V transformer (375 mA fuse, 14.4 V AC unloaded)
-  -> 3.3 kOhm resistor -> PC817 optocoupler LED (1N4007 reverse diode across the LED)
-  -> optocoupler transistor pulls Arduino D2 LOW once per grid cycle (galvanic isolation)
-  -> Arduino UNO + WiFi clone (ATmega328P + ESP8266 on one board, CH340 USB)
-```
+**Nothing at 230 V touches the breadboard.** Mains stops at a boxed 230 V to 12 V AC transformer (reads ~14.2 V AC unloaded).
 
-- **ATmega sketch** (`gridprint_station_uno.ino`): interrupt on D2 (`INPUT_PULLUP`, the internal ~35 kOhm pull-up; the external 10 kOhm pull-up was removed after the loose-wire bug). Frequency from exact cycle timing. Prints every second:
-  `seconds,frequency_hz,pulses,avg_pulse_width_us,status,d2_low_pct`
-  status is `OK`, `GLITCH` (missing/extra cycles) or `OUTAGE`. `d2_low_pct` is the share of the second D2 was LOW: ~50 healthy, ~100 stuck LOW, ~0 stuck HIGH.
-- **ESP8266 sketch** (`gridprint_uplink.ino`): prefixes real UTC time from NTP, sends 5-second packets over one kept-alive HTTPS connection to `POST /gridprint/ingest` with an `X-Token` header. Offline: writes 10-minute files to LittleFS (~22 h), uploads backlog oldest-first when back.
-- **Board DIP switches:** upload to ESP8266 with 5, 6, 7 ON; run with 1, 2, 3, 4 ON (3+4 let the laptop listen in). Upload to ATmega with the USB-to-ATmega setting. Use a data USB cable (a charge-only cable gave "Device Descriptor Request Failed").
-- **Wire format received by the server** (one line per second): `unix_time,frequency_hz,pulses,avg_pulse_width_us,status[,d2_low_pct]`.
-- **Station facts learnt:** Pakistan's grid swings much more than Europe's: 49.5 to 50.5 Hz in 10 to 15 minute cycles in the evening. The room's socket switches to an **inverter** during load-shedding; the inverter runs at a dead-flat **50.045 Hz** (crystal), which is how backup detection works.
+Signal paths (breadboard rows refer to the 830-point board in `tools/wiring/gen_bb.py`):
+
+- **Cycle pulses (frequency):** transformer A (a5) -> R1 3.3 kOhm (b5 to b10) -> PC817 LED (pin 1 at e10, dot), PC817 pin 2 (e11) -> transformer B (a11). D1 (1N4007) reverse across the LED (stripe on d10, d10 to d11). PC817 pin 4 (collector, f10) -> g10 -> **D27** (internal pull-up). PC817 pin 3 (emitter, f11 -> g11) -> GND.
+- **Transformer B must be tied to GND** (jumper c11 -> top minus rail). This was missing on 5 Dec and cost hours: without it the harmonics divider has no return path (frequency still works).
+- **Mains wave (harmonics + voltage):** transformer A -> e5 -> a20 -> R2a/R2b/R2c 10 k each (b20-b24, c24-c28, d28-d32) -> e32; R3 1 k from a32 to GND; C1 1 uF electrolytic (minus on e32, plus on f32); R4 10 k f32 to 3V3, R5 10 k f32 to GND (centres the wave at 1.65 V); i32 -> **D34**. Measured: centre 1.65 to 1.68 V, wave ~300 to 345 mV rms at the pin, swing ~1.2 to 2.2 V.
+- **Status LEDs:** D25 -> 330 Ohm -> LED A (Wi-Fi) -> GND; D33 -> 330 Ohm -> LED B (setup/update) -> GND (100 Ohm for blue/white LEDs).
+- **GPS (NEO-M8 type):** PPS -> D26, GPS TX -> RX2 (GPIO16), GPS RX -> TX2 (GPIO17), VCC -> 3V3, GND.
+- **Power:** phone charger -> J5019 module (charger + boost) with an 18650 cell; J5019 OUT (set to 5.0 V) -> ESP32 VIN; C2 470 uF across 5 V. **Rule:** keep J5019 OUT off the rails while the laptop USB is connected (it once flattened the cell to 2.6 V).
+- **Breadboard gotcha:** full-size boards often have the power rails **split in the middle**; bridge them.
+- **Important open problem:** isb-01's transformer is plugged into a **UPS-backed socket**, so during load-shedding the station measures the home inverter (dead flat 50.046 Hz) instead of the grid. Move the transformer to a **non-UPS** socket; the ESP32 itself should run on its battery/UPS.
 
 ---
 
-## 5. Server: `server/gridprint_server.py`
+## 5. Station firmware 2.2.1 (`gridprint_station_esp32.ino`)
 
-One file, Python standard library only, runs as WSGI (`application`) on PythonAnywhere or standalone (`python3 gridprint_server.py`, uses `PORT`). About 3,000 lines including embedded pages.
+Arduino IDE: ESP32 board package **4.0.0**, board "ESP32 Dev Module". `partitions.csv` in the sketch folder overrides the Partition Scheme menu (leave the menu on Huge APP). If upload stalls at "Connecting...", hold BOOT. (On the laptop there is also a harmless leftover `partitions.csv.disabled`.)
 
-### Environment variables
+### Architecture
 
-| Var | Meaning |
-|---|---|
-| `GRIDPRINT_TOKEN` | shared secret the station sends as `X-Token` |
-| `GRIDPRINT_DATA` | data dir, daily CSVs per station: `DATA/<station>/<YYYY-MM-DD>.csv` (PKT days) |
-| `GRIDPRINT_AUTH` | sessions, lockouts, settings JSON |
-| `GRIDPRINT_USERS` | JSON list `[{"user","hash","role":"admin"|"viewer"}]`, PBKDF2 hashes made with `python3 gridprint_server.py hash` |
-| `GRIDPRINT_INSECURE_COOKIES=1` | local http testing only |
+- **Core 1:** IRAM interrupts on D27 (every grid cycle, microsecond timestamps; they keep running during flash writes) and D26 (GPS PPS). `measureTask` (priority 3) builds one reading per second, and every 10th second runs the harmonics burst inline. `gpsTask` parses NMEA.
+- **Core 0:** `netTask` (uploads, offline storage, Wi-Fi, setup hotspot control, remote updates), `portalTask` (setup web page), `ledTask`.
+- Queue between them: 120 readings (2 min).
+- Wi-Fi down 10 min and nobody on the hotspot -> restart.
 
-The **Gemini API key** is not an env var: an admin sets it (and the model) in the explorer's Admin panel, and it is stored in `GRIDPRINT_AUTH/settings.json` on the server. Change it there.
+### What it sends (POST `/gridprint/ingest`, headers `X-Station`, `X-Token`, `X-FW`)
 
-On PythonAnywhere these are set in the first **992 characters** of the WSGI file (`/var/www/ibrahimsadat123_pythonanywhere_com_wsgi.py`), followed by the full server code. **Never copy that header into git or chat.**
+- One line per second: `unix_time,frequency_hz,pulses,avg_pulse_width_us,status,d2_low_pct` (status OK / GLITCH / OUTAGE).
+- After every power cut longer than 100 ms: `#OUT,unix_last_cycle_before,unix_first_cycle_after` (millisecond-exact, from the interrupt).
+- Every 10 s: `#HAR,unix,thd_pct,h2,h3,h4,h5,h6,h7,wave_mv_rms`.
+- Online: a packet every 5 s over one kept-alive HTTPS connection. Offline: 10-minute files in flash in a compact binary format, uploaded oldest first when back.
 
-### Accounts
+### Harmonics (every 10 s)
 
-Three accounts: two admins (Ibrahim Sadat, Abdullah Habib) and one view-only guest. No sign-up; accounts are made by hand (the login page says "New here? Create an account: contact the GridPrint team" and links to `/gridprint/team`). **The current passwords and the Gemini key were pasted into a chat earlier and must be treated as exposed: change all of them** (generate new hashes, update the WSGI header, revoke sessions via the admin panel).
+Samples D34 at 4 kHz on a fixed time grid for exactly 10 grid cycles (~0.2 s), Hann window, DFT at exact multiples (1 to 15) of the frequency measured that second, takes out the 1.65 V centre using the window sums. Short pauses of the core (~0.7 ms, from Wi-Fi/flash) are filled by straight-line interpolation (tested: THD within 0.1 %); a pause over 2.5 ms skips that measurement. Corrects for the coupling capacitor's high-pass: `C1_UF = 1.0` gives `HP_HZ = 1/(2 pi * 5970 * C1)`. Waves under 50 mV are not sent ("no mains wave on D34, check C1 and the 3 x 10k chain"). Runs inside `measureTask` with ~256 bytes of state (no task or buffer of its own).
 
-### Routes
+### Setup hotspot (replaced Bluetooth in 2.2)
 
-Public:
-- `GET /gridprint`, `/gridprint/`, `/gridprint/home` homepage
-- `GET /gridprint/team`, `/gridprint/contact` team page
-- `GET /gridprint/login`, `POST /gridprint/login` (redirects to `/gridprint/explorer`)
-- `GET /gridprint/static/home.js | team.js | wave.js | ibrahim.webp`
-- `GET /gridprint/api/pulse` coarse public data: last 6 h at 10 s steps, cached 20 s (the only data the public can see)
-- `POST /gridprint/ingest` stations only (X-Token)
+Press **BOOT** (or Wi-Fi fails for 45 s): the station opens Wi-Fi `GridPrint-<station>`, password `gridprint` + `BLE_PIN` from `secrets.h` (e.g. `gridprint4821`). Phones get a captive setup page (or browse to 192.168.4.1): live frequency, THD, Wi-Fi, server, GPS, queue; change Wi-Fi; rename the station (restarts, drops unsent readings so they are not filed under the new name). Uploads keep running the whole time (AP + STA). Closes 5 minutes after the last phone leaves (2 minutes if Wi-Fi works). While a phone is connected it stops retrying the old Wi-Fi (retries make the radio hop channels).
 
-Session required (unauthenticated `GET /explorer` redirects to login, everything else 401):
-- `GET /gridprint/explorer` the app; `/static/app.js`, `/static/app-fx.js`, `/static/uplot.js|css`
-- `GET /api/me`, `/api/stations`, `/api/days`, `/api/range?station&t0&t1&points`, `/api/export` (CSV), `/api/insight`, `POST /api/report` (Gemini)
-- Admin only (403 for viewers): `/api/admin/sessions`, `/api/admin/revoke`, `/api/admin/settings`
-- `POST /logout`
+### Remote firmware updates
 
-### Security design
+Upload a `.bin` on the explorer's Admin page. The server reads the version out of the file itself (`GRIDPRINT_FW=<version>;` tag) and offers it in the reply to the station's next upload if the station reports a different version. The station downloads `/gridprint/fw.bin` (token), checks MD5 with `Update.setMD5`, writes the spare slot, restarts. **Trial:** the new version is kept once it uploads successfully after 60 s; if it restarts 3 times without uploading, or Wi-Fi works for 10 minutes without reaching the server, it switches back to the previous slot and marks that version bad. Stations on firmware older than 2.1 send no version and are never offered anything.
 
-PBKDF2 password hashes; equal-time check for unknown users; session tokens stored hashed; HttpOnly + Secure + SameSite cookies; viewer idle timeout 12 h, admin "remember me" 30 days; login lockout after repeated failures (15-minute window, per user and IP); same-origin check on POSTs (CSRF); strict headers:
+**How to do a remote update:** raise `FW_VERSION`, Sketch > Export Compiled Binary, then upload `build/<folder>/gridprint_station_esp32.ino.bin` (not `.merged`, `.bootloader` or `.partitions`) in Admin > Station firmware, pick a station or all, "Upload and roll out". LED B flickers fast while it installs.
 
-```
-CSP: default-src 'self'; script-src 'self' https://cdn.jsdelivr.net;
-     style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net;
-     img-src 'self' data:; connect-src 'self'
-```
+### Flash layout (`partitions.csv`, 4 MB)
 
-**No inline scripts are allowed**, so every script is a separate route. All CDN files are pinned with SRI hashes. A probe script tried ~80 route/path tricks (`//explorer`, `%65xplorer`, `/home/../explorer`, forged cookies, etc.); all are refused. Re-run this kind of probe after any routing change.
+nvs 0x9000 (20 KB), otadata 0xe000 (8 KB), app0 0x10000 and app1 0x190000 (1.5 MB each; the program is 1.28 MB), spiffs/LittleFS 0x310000 (960 KB, ~16 h offline). No coredump partition (prints a harmless "No core dump partition found" at boot).
 
-### Data path
+### Compact offline format (`GPB1`)
 
-- `store()` appends parsed lines to daily CSVs. `Day` objects cache parsed days; `range_query()` downsamples to N points (min/max per bucket so spikes survive), returns outages, glitches, **backup spans** and stats (stats exclude backup readings, `stats.backup_s`).
-- `sensor_diag()` labels each outage: power cut vs sensor fault vs loose wire, using `d2_low_pct`.
+File starts with `GPB1`, then little-endian records: `R` reading (u32 sec, u16 ms, u24 freq x 10000, u16 width, u16 packed = pulses | status<<7 | d2<<9) = 14 bytes; `O` cut (two u32+u16 times) = 13 bytes; `H` harmonics (u32 sec, u16 ms, 7 x u16 in 0.01 %, u16 mV) = 23 bytes. The server's `decode_gpb()` turns them back into the same text lines (round trip tested exact).
 
-### Backup (inverter) detection: `BackupDetector`
+### LEDs
 
-The real grid never holds still; an inverter is crystal-flat. Readings are grouped in 30 s blocks. A block is "flat" if its trimmed peak-to-peak (dropping 1 or 2 outliers) is at most 0.003 Hz with at least 15 readings. Four or more consecutive flat blocks at the same level (within 0.003 Hz) is a backup span; edges are walked back/forward to the exact switch-over second. Cached per day incrementally (`_bk_cache`). `range_query` returns `backup: [[a, b, mean_hz, live], ...]`; the explorer shows an "ON BACKUP" pill and shading.
+- LED A (Wi-Fi): steady = uploading; slow blink = searching for Wi-Fi; double blink = Wi-Fi works but no server for 60 s+.
+- LED B: off = normal; slow blink = setup hotspot open; steady = a phone is on it; fast flicker = firmware update (do not unplug).
+- Power cut (station on battery): both dark except a short flash every ~5 s.
 
-### Live insight and probable cause
+### Serial status line (every minute)
 
-- `grid_features()` measures the window: turning points, rises/falls with slopes, steepest minutes, cycles, sunrise/sunset (`sun_times_pkt`).
-- `_context()` builds a context object (current frequency, 5-minute slope, the biggest recent event, time of day, backup state, etc.).
-- `CAUSE_RULES`: ~80 weighted rules (lambdas over the context, helpers `E, DN, UP, STEP, RAMP`), each producing a plain-English likely cause (for example evening peak load pickup, a sudden loss of generation followed by reserve overshoot, load shedding blocks switching, Fajr/morning ramp, inverter running).
-- `probable_cause(c)` picks the best-scoring sentence with a confidence. `live_insight()` returns `{mood, cause, basis, confidence, at}`; mood is calm / active / stressed / backup. The orb hover shows **only** the probable cause (Ibrahim asked to keep it short).
-
-### AI reports
-
-`build_digest()` turns measured features into a compact digest; `REPORT_PROMPT` asks Gemini to tell the story of what the grid did and why; `gemini_call()` tries a list of models (`gemini-2.5-flash`, then fallbacks). Every time mentioned in a report is clickable and jumps the chart.
+`# isb-01 | fw 2.2.1 | wifi ok | server ok | setup hotspot off | sent 60 | saved 0 | queue 0 | flash files 0 (944 KB free) | time NTP | gps sats 0 | crystal +0.0 ppm | heap 143100/77812`
 
 ---
 
-## 6. Front end
+## 6. Server: `server/gridprint_server.py`
 
-Design system (dark "night grid"): background `#0A1120`, panel `#121D33`/`#15213A`, line `#24324F`, ink `#EAF0F8`, muted `#8494B2`, sodium amber accent `#F2A23A`, ok `#3DD68C`, bad `#F2555A`, warn `#FF8F6B`, cyan `#6FD6FF`. Fonts from fontsource on jsDelivr (SRI pinned): **Bricolage Grotesque Variable** (display, narrow `font-stretch` ~78 to 84%) and **IBM Plex Sans** 400/600.
+One file, Python standard library only, WSGI (`application`) on PythonAnywhere or standalone. Earlier architecture notes (security, backup detection, insight orb, AI reports, front-end design system) still hold; summary:
 
-Libraries (all from jsDelivr with SRI): GSAP 3.15.1 + ScrollTrigger + SplitText + Flip, Lenis 1.3.29, uPlot 1.6.31. The 3D is **hand-written WebGL** (no three.js).
+- Env vars: `GRIDPRINT_TOKEN`, `GRIDPRINT_DATA`, `GRIDPRINT_AUTH`, `GRIDPRINT_USERS` (PBKDF2 hashes), `GRIDPRINT_INSECURE_COOKIES=1` (local only). On PythonAnywhere these are in the **header** of the WSGI file `/var/www/ibrahimsadat123_pythonanywhere_com_wsgi.py`, followed by the server code. Never copy that header anywhere.
+- Accounts: two admins (Ibrahim, Abdullah) and one guest viewer. Earlier passwords and the Gemini key were pasted into a chat once; **whether they were rotated is unknown, ask Ibrahim**.
+- Security: PBKDF2, hashed session tokens, HttpOnly/Secure/SameSite cookies, lockouts, same-origin + `X-CSRF` header on POSTs, strict CSP (no inline scripts, SRI-pinned CDN files).
 
-- **Homepage** (`home.html`, `home.js`): a 520vh scroll sequence. WebGL terrain of the live grid (each row is a time slice from `/api/pulse`, rendered as particles; vertex shader uses the same projection as the CPU `projector()`), a 2D overlay canvas `#fx` draws the newest ridge, and the scroll morphs it into the **proof chart** (A1 phone hum vs station, from `proof.json`). SplitText headline, number count-ups (skips values like "8:22" where the remainder starts with ":"), Lenis smooth scroll driven by `gsap.ticker`. Section "Built by two roommates, one socket at a time." with "Meet the team". Footer links: Team and contact, Sign in.
-- **Explorer** (`explorer.html` + generated `app.js` + motion layer `app-fx.js`): app bar (brand to home, station select, status pill, user, Admin, Sign out), meter deck (odometer digits, SVG gauge with needle and bands, deviation readout, insight orb), status panel with `#why` (probable cause), presets segmented control, uPlot chart (`data-lenis-prevent`), side details panel, event and stats tables, report drawer, admin dialog. `app-fx.js` animates by **watching DOM changes** that `app.js` makes (MutationObservers on cNow, cStatus, cRange, events, stats, orbPop, details, reportCard, adminDlg). It is mobile responsive (wrapping, scrollable segment control).
-- **Team page** (`team.html`, `team.js`): canvas background of perspective wave strings that drift with the pointer; two 3D cards that tilt toward the pointer (GSAP `quickTo`) with a moving glare, and flip (rotateY) to a back face with a `mailto:` button. Ibrahim: photo + bio, ibrahimsadat716@gmail.com. Abdullah: default SVG avatar, abdullahhabibsaleemi786@gmail.com (his bio is minimal on purpose; ask Ibrahim for details before adding any).
-- **Wave transition** (`wave.js`, loaded synchronously in `<head>` of every page): clicking any `a[data-go]` or submitting a `form[data-go]` starts a full-screen canvas wave that rises and floods the screen while the "camera" pushes in (wavelength tightens, speed rises); after ~620 ms navigation starts while the wave keeps oscillating with an oscilloscope trace and "tuning in…". A `sessionStorage` flag (`gp_wave`, 8 s validity) tells the next page to start covered and drain the wave away after `load` (hard cap 2.5 s). Respects `prefers-reduced-motion`; ignores modified clicks, new tabs and other origins; handles bfcache via `pageshow`. Canvas `shadowBlur` was removed (it froze software rendering); glow is done with stacked translucent strokes.
+### Data on the server
+
+- `DATA/<station>/<YYYY-MM-DD>.csv` readings (PKT days); `DATA/<station>/cuts.log` exact cuts (deduplicated); `DATA/<station>/harm/<day>.csv` harmonics (`unix,thd,h2..h7,mv`, rows under 50 mV ignored).
+- `AUTH/`: sessions, settings, `firmware.bin` + `firmware.json` (current rollout), `firmware_seen.json` (version each station reports), `voltage_cal.json` (volts per mV per station).
+
+### Routes added in this session
+
+- `POST /ingest`: accepts text or `GPB1` binary; reads `X-FW`; stores `#OUT`/`#HAR`; replies `{"ok":true,"stored":n,"fw":{"v","size","md5"}}` (fw only when an update is offered).
+- `GET /gridprint/fw.bin` (station token + `X-Station`).
+- Admin: `GET /api/admin/firmware`, `POST /api/admin/firmware` (raw .bin body, header `X-Targets: all` or `isb-01,lhr-01`, max 1.5 MB, must start with 0xE9 and contain the tag), `POST /api/admin/firmware/cancel`, `POST /api/admin/calibrate` (`{"station","volts"}`: takes the last ~6 wave readings, stores k = volts / mV).
+- `GET /api/range` now also returns `cuts`, `harm` (bucketed THD/h2..h7/mv + stats + `volt` block: k, calibrated, mean/min/max with times, sag_s below 207 V, swell_s above 253 V) and RoCoF stats (`rocof_max`, `rocof_t`, `rocof_fast` = seconds over 0.05 Hz/s; seconds next to cuts/glitches are excluded).
+- Leftover from Bluetooth days, now unused: `/gridprint/phone` (Web Bluetooth relay page) and `POST /api/relay`.
+
+### Explorer panels added
+
+Exact cut times in the events table (millisecond durations; sub-second cuts appear as "Short power interruption"); RoCoF rows in stats; **Power quality: harmonics** panel (THD + 3rd/5th/7th chart synced to the frequency chart, 5 % and 8 % guide lines, average/worst/95th percentile); **Mains voltage** panel (230 V, 207/253 V lines, stats, admin calibration box); **Admin > Station firmware** (upload, roll out, per-station versions).
+
+Voltage default factor `VOLT_K_DEFAULT = 0.706` V per mV (estimate from isb-01's transformer). Calibrate once per station with a known reading (UPS/stabiliser display or a plug-in voltage meter is safest; multimeter on AC 750 V range with care).
 
 ---
 
-## 7. Signal processing and matching (the science)
+## 7. Deploying the server (how it was done in this session)
 
-- `gridprint_core.hum_trace(audio, centre, window_s, half)`: STFT with 1 s hop, search a ±`half` Hz band around a harmonic, parabolic interpolation between bins, scale back to 50 Hz (`trace * 50 / centre`), median filter. Returns times, grid frequency, strength (peak over median).
-- **What worked best on phone audio:** combine the **200 Hz and 300 Hz** harmonics weighted by strength (use the average where they agree within 0.03 Hz, otherwise the stronger one), then reject outliers where `|v - medfilt(v, 61)| >= 0.03`. Window 8 s, half-band 3 Hz for the WhatsApp copy.
-- **Matching:** resample the station log to a 1 s grid, slide the recording's trace over every candidate start second, Pearson correlation on the kept points, report the best start, the best score elsewhere (more than 120 s away) and a z-score. This is a **blind** search: no metadata used.
-- **Results (28 Nov 2026, station data 07:40 to 09:00 PKT):**
-  - A1 original iPhone video (`a1_quiet.MOV`, 50 min, created 08:02:05 PKT): fit **0.92** (best wrong time 0.49), mean absolute error 0.005 Hz, start within 1 s of the metadata.
-  - WhatsApp copy (`a1_quiet_wa.mp4`, 19:34, AAC 63 kbps, no timestamp): best start **08:18:44**, fit **0.995**, runner-up 0.786, MAE 0.003 Hz. That is 999 s into the original; an independent audio-to-audio alignment said 1000 s. The **power cut** in the clip was heard at 50.0454 Hz (inverter).
-  - **Caveat:** the power cut gives the hum a very distinctive shape, which makes matching easy. The next honest test is a clip **without** a cut, searched against a **full day**.
-- **Calibration:** at one point the station looked 0.045 Hz high. It was checked two ways (3000 readings in 3000 s, and phone audio vs station median difference 0.0000 Hz): the station is correct, the inverter really runs at 50.045 Hz. No calibration offset is applied.
+The live code is the WSGI file: secret header + server code. **Always back up first.** Method used from a browser session logged into pythonanywhere.com:
+
+1. Fetch the live file: `GET /user/ibrahimsadat123/files/var/www/ibrahimsadat123_pythonanywhere_com_wsgi.py?raw=1` (normalise CRLF to LF).
+2. Save a backup with `POST /user/ibrahimsadat123/files/home/ibrahimsadat123/wsgi_backup_<date>_before_<what>.py` (FormData field `new_contents`, header `X-CSRFToken` = the `csrftoken` cookie).
+3. Apply exact string replacements generated with `difflib` grouped opcodes against the previous server version (each old chunk must occur exactly once), POST the result to the WSGI path the same way, re-fetch and compare.
+4. Web tab > **Reload** button, wait ~10 s, check `/gridprint`, `/gridprint/api/pulse`, and an authed `/api/range`.
+
+The saved file comes back with CRLF line endings; Python does not care. Backups made on 4 to 6 Dec: `wsgi_backup_2026-12-04_before_phone.py`, `..._2026-12-05_before_v2p2.py`, `..._before_v2p3.py`, `..._before_ota.py`, `..._before_voltage.py`.
+
+Simple human way: open the WSGI file in the PythonAnywhere editor, keep the header lines, paste the new `server/gridprint_server.py` below, Save, Reload.
+
+Rebuild after editing page sources: `python3 tools/build_server.py` (the committed server file is always the built result; it equals what is live as of this file).
 
 ---
 
-## 8. Problems hit and how they were solved
+## 8. What the data shows (Pakistan, Islamabad, early Dec 2026)
+
+- Frequency swings widely: about 49.39 to 50.63 Hz, often 0.5 Hz within 10 minutes; std ~0.2 Hz.
+- Real grid RoCoF is small (max ~0.017 Hz/s). A 0.40 Hz/s spike at 19:07:54 on 5 Dec was the **UPS switching over**, not the grid.
+- THD ~3 % at night, ~4.7 % average in the evening (max ~6.6 %); 3rd and 5th harmonics dominate (household electronics plus inverters).
+- Voltage (uncalibrated estimate): ~241 V at night, down to ~200 to 212 V in the morning/evening peaks.
+- Home UPS/inverter output runs at a dead-flat ~50.045 Hz (crystal); the server's `BackupDetector` marks those spans as "on backup power".
+
+---
+
+## 9. Problems hit and how they were solved (this session)
 
 | Problem | Cause | Fix |
 |---|---|---|
-| Fake OUTAGE at 10:28 PM 27 Nov; pulses stretched 10 to 19 ms then vanished | 5 V wire to the external pull-up came loose; a floating pin picks up mains hum through the air and fingers, giving convincing fake 50 Hz | Added `d2_low_pct` diagnostic; switched to `INPUT_PULLUP`; server labels outage causes |
-| First PC817 never switched | dead part | replaced |
-| Board would not enumerate | charge-only USB cable, CH340 driver, DIP switch positions | data cable, driver, documented switches |
-| "Station reads 0.045 Hz high" (wrong claim) | was the inverter, not the sensor | verified, no change |
-| WebGL hero rendered upside-down rows | projection sign | `Y = y*cp + Z0*sp`, `Z = Z0*cp - y*sp` |
-| Odometer offset doubled | inline transform and GSAP yPercent both set | only GSAP sets it |
-| Gauge needle rotated around the wrong point | CSS transform-origin combined with SVG `rotate(a cx cy)` | removed the CSS rule |
-| Report drawer stuck off-screen | its own style MutationObserver retriggered its tween | `repOpen` / `detWas` state flags |
-| Mobile overflow (546 px wide page on 390 px) | long rows | wrapping + scrollable segment control |
-| Count-up turned "8:22 AM" into nonsense | counted the "8" | skip values whose remainder starts with ":" |
-| Wave transition froze screenshots | canvas `shadowBlur` on a full-screen path is very slow in software rendering | stacked translucent strokes instead |
-| Staging a 75 MB video from the Mac timed out | file size over the bridge | extracted FLAC audio on the Mac with ffmpeg first |
-| PythonAnywhere editor Save sometimes did nothing | editor quirk | click the visible Save button again; check the tab title loses its `*` |
-| Station offline since ~10:08 AM 28 Nov | inverter battery / router power (suspected) | **open**: physical check |
+| Missing cycles during flash writes | non-IRAM interrupts paused | v2 part 1: IRAM GPIO ISRs (`gpio_install_isr_service(ESP_INTR_FLAG_IRAM)`) |
+| Cuts before the clock was set were lost | converted to unix time too early | queue raw timer values, convert in netTask after NTP |
+| Fake RoCoF spikes after cuts | partial seconds around cuts | RoCoF skips the first/last second around any cut or glitch |
+| Harmonics wave 0 to 1 mV | **transformer B not grounded** (row 11 jumper missing) | added c11 -> GND; two capacitors had been suspected wrongly |
+| Station crashed (abort) when a phone connected over Bluetooth | out of memory (BLE + Wi-Fi + HTTPS) | Bluetooth removed in 2.2, replaced by the setup hotspot (heap 66 KB -> 143 KB) |
+| Remote-update layout did not fit | program was 2.01 MB with Bluetooth | without Bluetooth 1.28 MB; slots 1.5 MB. **Always check "Sketch uses X bytes" against the slot size** |
+| `else` attached to the wrong `if` | bug in the upload path | fixed (printed false "upload failed") |
+| Compile error "HarmSums was not declared" | Arduino IDE auto-declares functions at the top | structs used by functions live near the top of the sketch |
+| Harmonics skipped due to ~0.7 ms pauses | Wi-Fi/flash freezing core 1 | straight-line fill-in of missed grid points (tested) |
+| Split breadboard rails | full-size breadboard | bridge rails; the PCB will use a ground plane |
+| Battery flattened to 2.6 V | ESP32 ran from J5019 OUT while on laptop USB | keep OUT off the rails when USB is connected |
 
 ---
 
-## 9. How to develop, test and deploy
+## 10. Testing tips
 
-### Edit and rebuild
-
-1. Edit the page sources in `server/web/` or the Python in `server/gridprint_server.py`.
-2. `python3 tools/build_server.py` injects the pages, `proof.json` and the photo into the server file (it refuses content containing `'''`).
-
-### Run locally
-
-```bash
-cd server
-export GRIDPRINT_TOKEN=devtoken GRIDPRINT_INSECURE_COOKIES=1 \
-       GRIDPRINT_DATA=/tmp/gp/data GRIDPRINT_AUTH=/tmp/gp/auth PORT=8772
-export GRIDPRINT_USERS="[{\"user\":\"Ibrahim Sadat\",\"role\":\"admin\",\"hash\":\"$(python3 -c 'import gridprint_server as g;print(g.hash_password("testpass-local"))')\"}]"
-python3 gridprint_server.py
-# open http://127.0.0.1:8772/gridprint/
-```
-
-Feed fake station data by POSTing lines to `/gridprint/ingest` with header `X-Token: devtoken`, for example a line `1795834925.0,50.0123,50,10400,OK,50` per second (or generate a day of CSV directly into `GRIDPRINT_DATA/isb-01/YYYY-MM-DD.csv` with the header `unix_time,frequency_hz,pulses,avg_pulse_width_us,status,d2_low_pct`).
-
-### Browser tests (Playwright, headless)
-
-- Chromium WebGL in a container needs: `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
-- Route `https://cdn.jsdelivr.net/**` to local npm copies of gsap, lenis, uplot and the fontsource packages (abort anything unmapped, or the route handler crashes).
-- **Do not** freeze the clock with `page.clock.set_fixed_time`; it stops GSAP and the page looks blank.
-- Check desktop 1440x900 and mobile 390x844, collect `pageerror` and console errors (ignore swiftshader "GPU stall due to ReadPixels" warnings).
-- Security probe: request every private route without a cookie, with forged cookies, and with path tricks; expect 401/403/303 only.
-
-### Deploy to PythonAnywhere (current method)
-
-The live code is the WSGI file. Header (first 992 characters, secrets) + server code.
-
-- Simple way for a human: open the WSGI file in PythonAnywhere's editor, keep the header lines, paste the new `server/gridprint_server.py` below them, Save, then press **Reload** on the Web tab. Check `/gridprint`, `/gridprint/team`, `/gridprint/login`, and that `/gridprint/static/app.js` returns 401 when signed out.
-- The automated way used so far (from a browser-automation session): build a line diff (difflib opcodes) between the live code and the new code, gzip + base64 it, push it in ~10 KB chunks into `window.__pz` in the editor tab, verify the **SHA-256 of the live code** before patching and of the patched result after, then `ace.edit(...).setValue(header + newCode)`, click Save, click Reload, wait ~15 s, verify routes.
-- **Current live code hash (code after the 992-char header):** `829aefb140915ba808bcc0b3ce8aceda163ba009445f7dfdf1271356093342c7` (this equals the `server/gridprint_server.py` committed with this file).
+- Firmware maths was tested on the host by extracting functions into a C++ harness with stubs (simulated 50.07 Hz wave with known harmonics and pauses); the `GPB1` encoder was round-tripped through the server decoder. No ESP32 toolchain in the cloud workspace: Ibrahim compiles in Arduino IDE.
+- Server: run locally with env vars (see the older notes in git history of this file), POST lines to `/gridprint/ingest` with `X-Token`, call `range_query()` directly in Python for quick checks; `node --check` the extracted app JS.
+- Meter checks for a new station (DC 20 V range, black on GND): j32 (or across C1) ~1.65 V; e32 ~0 V DC. AC readings under 1 V are meaningless on cheap meters' 200 V range.
 
 ---
 
-## 10. Rules that must keep holding
+## 11. Rules that must keep holding
 
-- Never commit or paste: `secrets.h`, the station token, Wi-Fi password, password hashes, the WSGI header or the Gemini key. Private recordings stay out of GitHub.
-- Public pages expose only the coarse pulse (`/api/pulse`). The guest password never appears on public pages.
-- Keep every script external (CSP has no `unsafe-inline` for scripts) and every CDN file SRI-pinned.
-- Re-run the security probe after any routing change.
+- Never commit or paste: `secrets.h`, the station token, Wi-Fi password, setup PIN, password hashes, the WSGI header, the Gemini key.
+- Public pages expose only `/api/pulse`. Keep scripts external (CSP) and CDN files SRI-pinned.
+- Back up the WSGI file before every deploy.
 - No em-dashes in documents. Commit/push only when Ibrahim asks.
+- Before proposing a feature, put cheaper/sturdier alternatives on the table (lesson from Bluetooth vs hotspot).
 
 ---
 
-## 11. What is next (prioritised)
+## 12. Open to-dos for isb-01 (priority order)
 
-1. **Bring station isb-01 back online** (power, router, USB, check the uplink's offline buffer uploads the gap).
-2. **Rotate exposed secrets:** all three passwords, the Gemini API key; revoke sessions. Renew PythonAnywhere before 27 Dec 2026.
-3. **`match.py`, the time-finding tool** (Ibrahim types it himself for Hackatime; give him pieces to type, not a finished file). Planned pieces:
-   1. load a recording (reuse `gridprint_core` loaders) and the station CSVs for a date range;
-   2. build the combined 200 + 300 Hz trace with outlier rejection (section 7);
-   3. blind correlation search over every start second, with best, runner-up and z-score;
-   4. verdict and confidence (thresholds from the A1 tests), plus edit/splice detection by matching sliding sub-windows separately;
-   5. a plot (recording trace over the matched station segment) and a short text report.
-4. **Harder test:** a clip with **no power cut**, searched against a **full day** of station data, to measure real-world false-match rates.
-5. **Public verify page:** upload a clip, get "matches the grid at HH:MM:SS with confidence X" (server-side processing; mind PythonAnywhere CPU limits, maybe do the DSP in the browser with WebAudio + FFT).
-6. **Second station in Lahore** (same national grid, ~300 km away) to prove the signal is grid-wide, not local.
-7. **Speech-proof extraction:** hum between words, voice-harmonic filtering, and light flicker in video frames (rolling-shutter banding).
-8. **Move hosting to Hack Club Nest** (update `SERVER_URL` in the ESP's `secrets.h`).
-9. Crossroads devlog update and README journal Day 7 (inverter detection, homepage, A1 and WhatsApp matches, team page).
-10. Possible extras discussed: a flicker experiment, push notifications on big grid events, Abdullah's bio and photo once he provides them.
+1. **Move the transformer to a non-UPS socket** (so load-shedding shows as real cuts, not "on backup"). ESP32 stays on battery/UPS.
+2. **Battery test** with the 18650 + J5019 during a real cut.
+3. **GPS:** press BOOT, open the setup page, read the GPS row. "no data (check wiring)" -> swap TX/RX (GPS TX -> GPIO16), try VCC on 5 V if the module has a regulator. "searching, 0 sats" -> antenna at/outside a window, ceramic side up, u.FL pressed in, allow 15 to 30 min for the first fix.
+4. **Calibrate voltage** in the Mains voltage panel with one known reading.
+5. **Server small fix:** make RoCoF ignore the seconds next to backup (UPS switch-over) spans.
+6. Renew PythonAnywhere before **27 Dec 2026**; confirm whether old passwords/Gemini key were rotated.
+7. Later: `match.py` (Ibrahim types it, pieces given one at a time), a clip-without-power-cut test against a full day, public verify page, light-flicker experiment, move hosting to Hack Club Nest.
 
 ---
 
-## 12. Prompt for a new Claude session
+## 13. In progress: Hack Club Fabricate PCB (funding)
 
-> I'm Ibrahim Sadat. Read PROJECT.md in https://github.com/ibrhaimsadat123/gridprint first; it has the full context of my GridPrint project (ENF / grid-hum verification, Hack Club Crossroads). Keep my rules: no em-dashes in documents, never expose secrets, commit and push only when I ask, and for `match.py` give me code in pieces so I can type it in VS Code for Hackatime. Let's continue with: <next task>.
+- **Fabricate** (https://fabricate.hackclub.com): "Design any hardware project and we'll pay for it", **up to $500**, ages 13 to 18 **anywhere**, ends **31 Jan 2027**, prizes after building (3D printers, soldering irons). Ibrahim qualifies until he turns 19 (26 Mar 2027). Hack Club programs fund parts **before** buying; they do not reimburse past purchases.
+- **Goal:** design a GridPrint station PCB + enclosure, get it funded, build lhr-01 and isb-03 on it.
+- **Design decisions made:**
+  1. ESP32 DevKit V1 (30-pin, rows 0.9" / 22.86 mm apart) plugs into female headers (no SMD soldering, swappable).
+  2. **No 230 V on the PCB.** The transformer stays separate; 12 V AC enters through a 2-pin screw terminal.
+  3. J5019 charger/boost and GPS plug into headers; an 18650 holder on the board.
+  4. Solid ground plane; transformer B tied to ground in copper (designs out the row 11 bug and split rails).
+  5. Labelled test points: 3V3, 5V, GND, D34 wave.
+  6. About 80 x 60 mm, 2 layers, JLCPCB.
+  7. Same circuit as section 4 (R1 3.3k, PC817, 1N4007, 3 x 10k + 1k divider, 1 uF, 2 x 10k bias, LEDs with 330 Ohm, C2 470 uF).
+- **Waiting on Ibrahim:** install **KiCad 9**; sign up on Fabricate and start the project "GridPrint station"; send photos/measurements of the **J5019** (pin labels, board size), the **GPS module** (pin labels) and the transformer's output connection.
+- **Next steps for Claude:** KiCad schematic file from the breadboard circuit; BOM with prices for 3 stations (this is also the funding request, aim $300 to $500 incl. a soldering station); then guide the layout in KiCad step by step so the design is genuinely Ibrahim's; then a printable enclosure; then the Fabricate submission with the repo and live data as proof.
+
+---
+
+## 14. Prompt for a new Claude session
+
+> I'm Ibrahim Sadat. Read PROJECT.md in https://github.com/ibrhaimsadat123/gridprint first (or the copy I paste below); it has the full context of my GridPrint project. Keep my rules: no em-dashes in documents, never expose secrets, explain commands step by step, commit and push only when I ask. Let's continue with: <next task, e.g. "the Fabricate PCB schematic" or "GPS on isb-01">.
