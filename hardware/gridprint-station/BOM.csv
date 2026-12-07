@@ -1,30 +1,32 @@
 Part,Type,Quantity,Unit price (PKR),Line total (PKR),Link,Vendor,Funding,Notes
-10k 1/4W resistor (R2 R3 R4 R6 R7),Part,15,2.20,33.00,https://electrobes.com/product/1-4-w-resistor-10k-ohm/,Electrobes,Grant,Rs 2 listed +10%
-1k 1/4W resistor (R5),Part,3,2.20,6.60,https://electrobes.com/product/1-4-w-resistor-1k-ohm-10-pcs/,Electrobes,Grant,Rs 2 listed +10%
-330 ohm 1/4W resistor (R8 R9),Part,6,2.20,13.20,https://electrobes.com/product-category/discrete-electronic-components/resistors/,Electrobes,Grant,Rs 2 assumed +10%
-3.3k 1/4W resistor (R1),Part,3,2.20,6.60,https://electrobes.com/product-category/discrete-electronic-components/resistors/,Electrobes,Grant,Rs 2 assumed +10%
-1uF 50V electrolytic capacitor (C1),Part,3,5.50,16.50,https://electrobes.com/product/1uf-50v-electrolytic-capacitor/,Electrobes,Grant,Rs 5 +10%
-470uF 25V electrolytic capacitor (C2),Part,3,11.00,33.00,https://electrobes.com/product/470uf-25v-electrolytic-capacitor/,Electrobes,Grant,Rs 10 +10%
-100nF ceramic disc capacitor 104 (C3),Part,3,3.30,9.90,https://electrobes.com/product/104-100nf-0-1uf-ceramic-disc-capacitor/,Electrobes,Grant,Rs 3 +10%
-1N4007 rectifier diode (D1),Part,3,3.30,9.90,https://electrobes.com/product/in4007/,Electrobes,Grant,Rs 3 +10%
-5mm green LED (D2),Part,3,2.20,6.60,https://electrobes.com/product/5mm-green-led-10pcs/,Electrobes,Grant,"Rs 2 +10%, MOQ 5"
-5mm red LED (D3),Part,3,2.20,6.60,https://electrobes.com/product/5mm-red-led/,Electrobes,Grant,"Rs 2 +10%, MOQ 5"
-PC817 optocoupler (U1),Part,3,11.00,33.00,https://electrobes.com/product/pc817-opto-isolator-optocoupler-ic-dip/,Electrobes,Grant,Rs 10 +10%
-8-pin DIP IC socket for PC817 (U1),Part,3,5.50,16.50,https://electrobes.com/product-category/discrete-electronic-components/ic-base-socket/,Electrobes,Grant,Rs 5 +10%
-2-pin 5.08mm PCB screw terminal (J1),Part,3,22.00,66.00,https://electrobes.com/product/2-pins-pcb-mount-terminals/,Electrobes,Grant,"Rs 20 +10%, check stock"
-2.54mm 40x1 female header strip (J2 J3 J4),Part,3,44.00,132.00,https://electrobes.com/product/2-54mm-40-x-1-female-row-single-headers/,Electrobes,Grant,"Rs 40 +10%, one strip per board"
-2.54mm 40x1 male header strip (J5 J6 J7 J8),Part,1,22.00,22.00,https://electrobes.com/product-tag/40x1/,Electrobes,Grant,"Rs 20 +10%, one strip covers 3 boards"
-M3 brass standoff with screw (H1-H4),Part,12,27.50,330.00,https://electrobes.com/product/m3-10mm-male-to-female-spacer-brass-with-screw-for-pcb/,Electrobes,Grant,Rs 25 +10%
-12V AC sealed transformer/adapter,Part,3,2420.00,7260.00,,Electrobes,Grant,"Rs 2200 +10%, isolated 12 V AC input"
-"ESP32 DevKit V1 30-pin (isb-01, already bought)",Part,1,2200.00,2200.00,,Local,Already own,Rs 2000 +10%
-ESP32 DevKit V1 30-pin (new stations),Part,2,2200.00,4400.00,,Local,Grant,Rs 2000 +10%
-"J5019 boost/charger module (isb-01, already bought)",Part,1,715.00,715.00,,Local,Already own,Rs 650 +10%
-J5019 boost/charger module (new stations),Part,2,715.00,1430.00,,Local,Grant,Rs 650 +10%
-"18650 cell (isb-01, already bought)",Part,1,770.00,770.00,,Local,Already own,Rs 700 +10%
-18650 cell (new stations),Part,2,770.00,1540.00,,Local,Grant,Rs 700 +10%
-"18650 protection board (isb-01, already bought)",Part,1,165.00,165.00,,Local,Already own,Rs 150 +10%
-18650 protection board (new stations),Part,2,165.00,330.00,,Local,Grant,Rs 150 +10%
-"GY-NEO6MV2 GPS module (isb-01, already bought)",Part,1,1100.00,1100.00,,Local,Already own,Rs 1000 +10%
-GY-NEO6MV2 GPS module (new stations),Part,2,1100.00,2200.00,,Local,Grant,Rs 1000 +10%
+10k 1/4W resistor (R2 R3 R4 R6 R7),Part,15,2.00,30.00,https://electrobes.com/product/1-4-w-resistor-10k-ohm/,Electrobes,Grant,Electrobes cart
+1k 1/4W resistor (R5),Part,10,2.00,20.00,https://electrobes.com/product/1-4-w-resistor-1k-ohm-10-pcs/,Electrobes,Grant,"Electrobes cart, minimum order 10"
+330 ohm 1/4W resistor (R8 R9),Part,10,2.00,20.00,https://electrobes.com/?s=330+ohm+resistor,Electrobes,Grant,"Electrobes cart, minimum order 10"
+3.3k 1/4W resistor (R1),Part,3,10.00,30.00,https://digilog.pk/products/1-piece-of-1-4-watt-quarter-watt-0-25w-5-resistor-in-pakistan,Digilog,Grant,Digilog cart
+1uF 50V electrolytic capacitor (C1),Part,5,5.00,25.00,https://electrobes.com/product/1uf-50v-electrolytic-capacitor/,Electrobes,Grant,"Electrobes cart, minimum order 5"
+470uF 25V electrolytic capacitor (C2),Part,3,10.00,30.00,https://digilog.pk/products/470uf-25v-capacitor,Digilog,Grant,Digilog cart
+100nF ceramic capacitor 104 (C3),Part,3,10.00,30.00,https://digilog.pk/products/100nf-capacitor-104-capacitor-0-1uf-capacitor-in-paksitan,Digilog,Grant,Digilog cart
+1N4007 rectifier diode (D1),Part,5,3.00,15.00,https://electrobes.com/product/in4007/,Electrobes,Grant,"Electrobes cart, minimum order 5"
+5mm green LED (D2),Part,5,2.00,10.00,https://electrobes.com/product/5mm-green-led-10pcs/,Electrobes,Grant,"Electrobes cart, minimum order 5"
+5mm red LED (D3),Part,5,2.00,10.00,https://electrobes.com/product/5mm-red-led/,Electrobes,Grant,"Electrobes cart, minimum order 5"
+PC817 optocoupler (U1),Part,3,10.00,30.00,https://electrobes.com/product/pc817-opto-isolator-optocoupler-ic-dip/,Electrobes,Grant,Electrobes cart
+8-pin DIP IC socket for PC817 (U1),Part,3,10.00,30.00,https://digilog.pk/products/8-pin-dip-ic-socket-base-adaptor-connector-in-pakistan,Digilog,Grant,Digilog cart
+2-pin 5.08mm plug-in screw terminal (J1),Part,3,20.00,60.00,https://digilog.pk/products/2-pin-plug-in-screw-terminal-block-connector-5-08mm-pitch-blue,Digilog,Grant,Digilog cart
+2.54mm 40x1 female header strip (J2 J3 J4),Part,3,50.00,150.00,https://digilog.pk/products/40-pin-single-row-female-header-strip-in-pakistan,Digilog,Grant,"Digilog cart, one strip per board"
+2.54mm 40x1 male header strip (J5 J6 J7 J8),Part,1,30.00,30.00,https://electrobes.com/product-tag/40x1/,Electrobes,Grant,"Electrobes cart, one strip covers 3 boards"
+M3 x 10mm female brass standoff (H1-H4),Part,12,40.00,480.00,https://digilog.pk/products/m3-x-10mm-long-female-threaded-brass-hexagonal-standoff-pcb-spacers,Digilog,Grant,"Digilog cart, 4 per board"
+ESP32 DevKit 30-pin (new stations),Part,2,1075.00,2150.00,https://digilog.pk/products/esp32-nodemcu,Digilog,Grant,Digilog cart
+J5019 HW-357 charger/boost module (new stations),Part,2,160.00,320.00,https://digilog.pk/products/j5019-hw-357-versatile-li-ion-charger-and-boost-module-for-a-wide-range-of-applications,Digilog,Grant,Digilog cart
+18650 2200mAh cell (new stations),Part,2,320.00,640.00,https://digilog.pk/products/18650-2200mah-3_7v,Digilog,Grant,Digilog cart
+1S 3A 18650 protection board (new stations),Part,2,60.00,120.00,https://digilog.pk/products/1s-3a-3-7v-li-ion-bms-pcm-protection-board-with-wire-in-pakistan,Digilog,Grant,Digilog cart
+NEO-6M V2 GPS module (new stations),Part,2,1010.00,2020.00,https://digilog.pk/products/gps-module-neo6m-v2-u-blox,Digilog,Grant,Digilog cart
+12V AC sealed transformer (local shop),Local,3,2420.00,7260.00,,Local shop,Grant,"Local shop, about Rs 2200 +10%, isolated 12 V AC"
+"ESP32 DevKit 30-pin (isb-01, already bought)",Part,1,2200.00,2200.00,,Local,Owned,Already own
+"J5019 charger/boost module (isb-01, already bought)",Part,1,715.00,715.00,,Local,Owned,Already own
+"18650 cell (isb-01, already bought)",Part,1,770.00,770.00,,Local,Owned,Already own
+"18650 protection board (isb-01, already bought)",Part,1,165.00,165.00,,Local,Owned,Already own
+"NEO-6M GPS module (isb-01, already bought)",Part,1,1100.00,1100.00,,Local,Owned,Already own
 "GridPrint station v1 PCB 90x65 mm 2-layer, 5 pcs",PCB,1,1400.00,1400.00,https://jlcpcb.com,JLCPCB,Grant,"estimate about $5, confirm at checkout"
 DHL shipping JLCPCB to Pakistan,Shipping,1,7000.00,7000.00,https://jlcpcb.com,JLCPCB,Grant,estimate about $25
+"Electrobes delivery (TCS), estimate",Shipping,1,250.00,250.00,https://electrobes.com,Electrobes,Grant,"estimate, confirm at checkout"
+"Digilog delivery (TCS), estimate",Shipping,1,250.00,250.00,https://digilog.pk,Digilog,Grant,"estimate, confirm at checkout"
