@@ -12,6 +12,7 @@ Built for [Hack Club Crossroads](https://crossroads.hackclub.com).
 
 - Phase 0 (done): a cheap laptop mic can hear the grid. Two laptops on different floors tracked the same frequency for 5 minutes (correlation 0.99), and quiet phone videos carry it too.
 - Phase 1 (live since 28 Nov 2026): a hardware reference station logs the "true" grid frequency, so any recording can be checked against it.
+- **Cross-city match (6 Dec 2026):** a laptop mic in Karachi, about 1,100 km from the station, followed isb-01's readings through a 0.6 Hz swing. One reference station already covers recordings made at the other end of the country.
 
 ![GridPrint explorer: one hour of Pakistan's grid frequency, 28 Nov 2026, with the 06:47 low of 49.49 Hz](docs/dashboard.png)
 
@@ -20,6 +21,17 @@ Built for [Hack Club Crossroads](https://crossroads.hackclub.com).
 | Live insight orb | AI report (excerpt) |
 |---|---|
 | ![Live insight orb](docs/orb.png) | ![AI report excerpt](docs/report.png) |
+
+### Karachi vs Islamabad: one grid, 1,100 km apart
+
+![Karachi laptop mic vs Station isb-01, 6 Dec 2026, 22:03 to 22:09 PKT](docs/karachi_vs_islamabad.jpg)
+
+*Blue: Station isb-01, measured straight from a wall socket in Islamabad. Orange: the grid's 100 Hz hum pulled out of a friend's laptop microphone in Karachi, about 1,100 km away, over the same six minutes.*
+
+- **Same grid, same moment.** Karachi is supplied by K-Electric, a separate utility from the rest of Pakistan, but it runs in sync with the national grid. Both cities saw the same frequency second by second. So a station in Islamabad can timestamp a recording made in Karachi.
+- **A real grid event.** At about 22:04 the frequency fell from 50.05 to 49.45 Hz in under two minutes, then overshot to 50.17 Hz. That is the shape of a large loss of generation followed by reserves catching up. The mic in Karachi followed the whole dip.
+- **The mic only hears the grid sometimes.** The gaps in the orange dots are stretches where the hum was buried under other sounds. The match still works, because the parts it did catch have shapes that only fit one place in the station's log.
+- **Next:** measure the best-fit time offset between the two curves (the recording's true time, recovered from its hum) and the exact error in mHz, with a longer and quieter recording.
 
 ## How it fits together
 
@@ -147,7 +159,7 @@ A laptop mic only hears the grid faintly. To check recordings properly, GridPrin
 
 1. **Prove the match (next):** record a phone video while the station logs, and show the video's hum lines up with the station to the second.
 2. **A time-finding tool:** give it a recording and it searches the station's history for where the hum fits, then reports the time with a confidence score.
-3. **Second station in Lahore:** same national grid, about 300 km away. If both stations agree, nothing local can explain it, and a recording can be placed on the national grid.
+3. **Second station in Lahore:** the Karachi test already shows the whole country shares one frequency. A second station gives an independent reference, so a single faulty station can never decide a result, and lets GridPrint look for the tiny delays between regions that could hint at where a recording was made.
 4. **Speech-proof extraction:** pull the hum out from between words and from light flicker in video.
 5. **Public demo:** a page where anyone can upload a clip and see whether, and when, it matches the grid.
 
