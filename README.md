@@ -155,6 +155,18 @@ A laptop mic only hears the grid faintly. To check recordings properly, GridPrin
 - At 06:08 AM on 28 Nov it dropped to 49.69 Hz, then recovered to 50.35 Hz within five minutes: the shape of a sudden loss of generation followed by reserves overshooting.
 - Readings between 10:28 PM on 27 Nov and 05:51 AM on 28 Nov are hardware faults, not grid events.
 
+## Enclosure
+
+A printed two-part case (base and lid) for the station PCB. It is written as a CadQuery script in `case/gridprint_case.py`, which also builds `hardware/gridprint-station/gridprint-station.step`: one STEP of the whole assembly, with the PCB and its components, placeholder ESP32 DevKit and GPS modules, the case base and the lid.
+
+- Outside size about 96 x 71 x 59 mm. The height leaves room for the GPS module standing upright in its socket.
+- Four posts under the PCB mounting holes, with pilot holes for M3 self-tapping screws. The PCB sits 5 mm up, so the solder tails do not touch the floor.
+- Openings in the base for the 12 V AC screw terminal, the ESP32 USB port, the battery and charger wires, and the two status LEDs.
+- The lid has a lip that fits into the base, and vent slots above the ESP32.
+- Preview: `docs/case_preview.png`.
+
+To rebuild it, export the board from KiCad 10 (File > Export > STEP) as `pcb_only.step`, then run `python case/gridprint_case.py pcb_only.step hardware/gridprint-station/gridprint-station.step` after `pip install cadquery`.
+
 ## Roadmap
 
 1. **Prove the match (next):** record a phone video while the station logs, and show the video's hum lines up with the station to the second.
