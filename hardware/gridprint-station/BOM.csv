@@ -30,5 +30,6 @@ NEO-6M V2 GPS module (new stations),Part,2,1010.00,2020.00,https://digilog.pk/pr
 DHL shipping JLCPCB to Pakistan,Shipping,1,7000.00,7000.00,https://jlcpcb.com,JLCPCB,Grant,estimate about $25
 "Electrobes delivery (TCS), estimate",Shipping,1,250.00,250.00,https://electrobes.com,Electrobes,Grant,"estimate, confirm at checkout"
 "Digilog delivery (TCS), estimate",Shipping,1,250.00,250.00,https://digilog.pk,Digilog,Grant,"estimate, confirm at checkout"
-Total,,,,27360.00,,,,
-Grant total,,,,22410.00,,,,
+Miscellaneous and contingency budget,Tax or fee,1,4000.00,4000.00,,Various,Grant,"Contingency for price changes, delivery and tax"
+Total,,,,31360.00,,,,
+Grant total,,,,26410.00,,,,
