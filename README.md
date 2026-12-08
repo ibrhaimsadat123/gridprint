@@ -165,10 +165,10 @@ A laptop mic only hears the grid faintly. To check recordings properly, GridPrin
 
 ## The tools
 
-- `hum_test.py`: record from the mic and plot the hum.
-- `compare.py`: do two recordings made at the same moment share the same grid wobble?
-- `extract.py`: is the grid hiding in this file? Works on WhatsApp voice notes, phone videos, .mp3, .m4a, .mp4 and more. Checks five grid echoes (100 to 300 Hz) and gives a verdict: strong, weak or none.
-- `gridprint_core.py`: the shared engine (loading any file, tracking the hum, judging it).
+- `analysis/hum_test.py`: record from the mic and plot the hum.
+- `analysis/compare.py`: do two recordings made at the same moment share the same grid wobble?
+- `analysis/extract.py`: is the grid hiding in this file? Works on WhatsApp voice notes, phone videos, .mp3, .m4a, .mp4 and more. Checks five grid echoes (100 to 300 Hz) and gives a verdict: strong, weak or none.
+- `analysis/gridprint_core.py`: the shared engine (loading any file, tracking the hum, judging it).
 - `gridprint_station_uno/`: Arduino firmware for the station's ATmega328P (measures the grid every second).
 - `gridprint_uplink/`: ESP8266 firmware (real time, offline buffer, HTTPS uploads). Copy `secrets.example.h` to `secrets.h` and fill in your Wi-Fi and server details; `secrets.h` never goes to GitHub.
 - `server/gridprint_server.py`: the backend and web explorer. Run `python3 server/gridprint_server.py hash` to make a password hash for a new account.
@@ -177,9 +177,9 @@ A laptop mic only hears the grid faintly. To check recordings properly, GridPrin
 
 ```
 python -m pip install numpy scipy matplotlib sounddevice imageio-ffmpeg
-python hum_test.py
-python compare.py laptop1 laptop2
-python extract.py any_audio_or_video.mp4
+python analysis/hum_test.py
+python analysis/compare.py laptop1 laptop2
+python analysis/extract.py any_audio_or_video.mp4
 ```
 
 Keep the room quiet while it records.

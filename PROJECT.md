@@ -51,7 +51,7 @@ Every grid runs at a nominal 50 Hz (Pakistan) but the real frequency wanders by 
 ```
 README.md                        public README with dev journal and screenshots
 PROJECT.md                       this file
-gridprint_core.py, hum_test.py, compare.py, extract.py   audio-side DSP (Phase 0)
+analysis/ (gridprint_core.py, hum_test.py, compare.py, extract.py)   audio-side DSP (Phase 0)
 gridprint_station_esp32/         CURRENT station firmware (ESP32)
   gridprint_station_esp32.ino    firmware 2.2.1 (~1,000 lines)
   partitions.csv                 flash layout: two 1.5 MB program slots + 960 KB offline storage
