@@ -294,6 +294,7 @@ Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with h
 
 One line per important change, newest first: date, who, what.
 
+- 2026-12-10, Ibrahim: `match.py` verdict is now the chance of a coincidence ("1 in N", look-elsewhere corrected): MATCH better than 1 in 1,000, LIKELY 1 in 100 to 1,000, POSSIBLE 1 in 20 to 100. Replaces the hand-set thresholds and line weighting (and supersedes the two-lines rule in PR #1). 63-case test: no false MATCH/LIKELY, a1 full match better than 1 in a billion. `check-worker.js` must follow. Branch `ibrahim/odds-verdict`.
 - 2026-12-10, Ibrahim: accounts. Anyone can sign up at `/register`; the account waits until an admin approves it (explorer > Admin > Accounts: approve, reject, disable, make admin, delete). Everyone can change their own password (Account button). Registered accounts live in `AUTH_DIR/users.json`; built-in ones in the WSGI file still work and can't be changed from the site. Branch `ibrahim/accounts`, not deployed.
 - 2026-12-10, Abdullah (approved by Ibrahim): `match.py` now needs 2+ agreeing hum lines for a MATCH (Karachi vs the 28 Nov log was a false MATCH; now POSSIBLE). Re-check the iPhone a1 pieces with it.
 - 2026-12-10, Abdullah: recording check page `/check` (browser-only JS port of `match.py`, same two-line rule), new `/api/log` for signed-in users (max 12 h), CSP `worker-src 'self'`; PR #1, deployed before merge (see below).

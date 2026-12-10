@@ -10,7 +10,7 @@
 #
 # Usage:
 #   python match.py VIDEO_OR_AUDIO  STATION_LOG.csv [MORE_LOGS.csv ...]
-#   options:  --harmonics 2,4,6,8   which hum lines to use (x 50 Hz)
+#   options:  --harmonics 1,2,3,4,5,6,7,8   which hum lines to use (x 50 Hz)
 #             --from 2026-11-28T08:00 --to 2026-11-28T14:00   search only this window (PKT)
 #             --plot result.png
 #             --block 16          seconds added up in step (default 16)
@@ -29,12 +29,13 @@ FB = 20          # samples per second after shifting each hum line down to 0 Hz
 BLOCK_S = 16     # seconds added up "in step". Longer tells similar-looking times apart better,
                  # but needs a log with no timing errors (bursts/gaps are masked out below)
 COARSE_BLOCKS = 48  # quietest blocks per hum line used in the search (speed)
-NOISE_Z = 5.0       # a hum line whose best start time stands out less than this is just noise
-# Verdict thresholds, from tests on real station logs (Dec 2026):
-#   real iPhone recording a1 (28 Nov), cut into 2-min pieces: true times scored 1.5x to 2.9x
-#   over the next best; laptop clips with no hum and recordings from other days: at most 1.3x.
-MATCH_Z, MATCH_RATIO = 8.0, 1.5
-MAYBE_Z, MAYBE_RATIO = 6.0, 1.25
+# The verdict is the chance that a start time this good turns up by pure coincidence somewhere in the
+# searched log ("1 in N"). Tiers (see "Verdict" in main for how the chance is worked out):
+VERDICTS = [(1e-3, "MATCH"),                       # better than 1 in 1,000
+            (1e-2, "LIKELY"),                      # 1 in 100 to 1 in 1,000
+            (5e-2, "POSSIBLE (check by hand)")]    # 1 in 20 to 1 in 100; otherwise NO MATCH
+NULL_WINDOW = 300   # seconds per stretch of wrong times used to measure coincidence
+NULL_SKIP = 60      # seconds either side of the best time left out of that measurement
 PKT = dt.timezone(dt.timedelta(hours=5))
 
 
@@ -194,64 +195,72 @@ def main():
         zc[~np.repeat(ok, FB)] = 0
         curves[h], zs[h] = zc, zc.reshape(k, FB).max(axis=1)
 
-    # Weight each line by its own evidence. A line with no hum in it only has noise peaks
-    # (z about 3 to 5 over a few hours of log); a line that carries the hum stands out.
-    # Lines that never rise above noise get no say, so they can't drown the one that works.
-    peak = {h: zs[h].max() for h in hs}
-    w = {h: max(0.0, peak[h] - NOISE_Z) for h in hs}
-    if sum(w.values()) == 0:
-        w = {h: 1.0 for h in hs}
-    norm = np.sqrt(sum(v * v for v in w.values()))
-    combined = sum(w[h] * curves[h] for h in hs) / norm        # at 1/FB s steps
+    # Evidence at each start time: add up every hum line at that exact instant (positive part, squared,
+    # then square-rooted so it is in z units). One very strong line counts fully; several moderate lines
+    # that agree add up; lines with no hum add only a small, steady amount. No line is picked or dropped.
+    combined = np.sqrt(sum(np.maximum(curves[h], 0) ** 2 for h in hs))   # at 1/FB s steps
     k = len(combined) // FB
-    Z = combined.reshape(k, FB).max(axis=1)
-    medZ = np.median(Z[ok]); madZ = 1.4826 * np.median(np.abs(Z[ok] - medZ)) + 1e-12
-    Z = (Z - medZ) / madZ
-    Z[~ok] = 0
-    print("Hum lines used:", ", ".join(f"{50 * h} Hz" for h in hs if w[h] > 0 and len(set(w.values())) > 1) or "all (none stood out)")
-
-    best = int(np.argmax(Z))
+    S = combined[:k * FB].reshape(k, FB).max(axis=1)
+    S[~ok] = -np.inf
+    best = int(np.argmax(S))
     lag = best * FB + int(np.argmax(combined[best * FB:(best + 1) * FB]))
-    far = np.abs(np.arange(k) - best) > 30
-    second = int(np.argmax(np.where(far, Z, -np.inf)))
-    z_score, z2 = Z[best], Z[second]
-    margin = z_score / max(z2, 1e-6)
     start = sec[0] + lag / FB
+    far = np.abs(np.arange(k) - best) > 30
+    second = int(np.argmax(np.where(far, S, -np.inf)))
+    s_best, s2 = S[best], S[second]
 
-    if z_score >= MATCH_Z and margin >= MATCH_RATIO:
-        verdict = "MATCH"
-    elif z_score >= MAYBE_Z and margin >= MAYBE_RATIO:
-        verdict = "POSSIBLE (check by hand)"
+    # Verdict: how likely is a score this high at SOME wrong time in this search, by pure chance?
+    # Cut the rest of the log into stretches of NULL_WINDOW s and take the best score in each: that is
+    # what wrong times reach with this recording and this grid. Fit a Gumbel (the standard law for
+    # "best of many") to those, and scale it to the number of stretches searched (the look-elsewhere
+    # effect: the more hours you search, the more chances a coincidence gets).
+    # Tested Dec 2026 (63 cases): real a1 times came out between 1 in 170 and far beyond 1 in a billion;
+    # 45 recordings that can't match (incl. 36 strong-hum a1 pieces against other days) were spread like
+    # honest odds, none better than 1 in 45.
+    W = max(min(NULL_WINDOW, int(ok.sum() // 20)), 60)  # wrong times decorrelate within one block shift, whatever the clip length
+    maxima = []
+    for s0 in range(0, k - W + 1, W):
+        if abs(s0 + W / 2 - best) < W / 2 + NULL_SKIP:
+            continue
+        seg = S[s0:s0 + W]; fin = np.isfinite(seg)
+        if fin.mean() > 0.5:
+            maxima.append(seg[fin].max())
+    if len(maxima) >= 8:
+        mx = np.array(maxima)
+        beta = max(mx.std(ddof=1) * np.sqrt(6) / np.pi, 1e-9); mu = mx.mean() - 0.5772 * beta
+        n_windows = ok.sum() / W
+        chance = 1 - np.exp(-n_windows * np.exp(-(s_best - mu) / beta))
+        chance = float(min(max(chance, 1e-12), 1.0))
     else:
-        verdict = "NO MATCH"
+        chance = float("nan")                          # too little log to judge coincidence
+    verdict = next((name for lim, name in VERDICTS if chance < lim), "NO MATCH")
+    if not np.isfinite(chance):
+        verdict = "NO VERDICT (search a longer stretch of log, at least about an hour)"
 
-    # A real recording's hum shows up on several hum lines that each point at the same second on their own.
-    # If only one line carries the "match", it can be a coincidence: call it possible, not certain.
-    # Tested (Dec 2026): Karachi recording vs the right log, 100/200/300/400 Hz all agree;
-    # vs the 28 Nov log (a false MATCH before this rule, strength 21.6, 1.63x), only 100 Hz points there.
-    agree = [h for h in hs if peak[h] >= NOISE_Z and abs(int(np.argmax(zs[h])) - best) <= 2]
-    if verdict == "MATCH" and len(agree) < 2:
-        verdict = "POSSIBLE (check by hand: only one hum line agrees)"
-
-    # How much of the hum band follows the grid, block by block, at the chosen time
-    used = [h for h in hs if w[h] > 0]
+    # Which hum lines carry it, and how much of the hum band follows the grid, block by block
+    used = [h for h in hs if curves[h][lag] >= 3]
+    print("Hum lines carrying it:", ", ".join(f"{50 * h} Hz" for h in used) or "none clearly")
+    wl = {h: max(curves[h][lag], 0) for h in hs}
+    if not used:
+        used, wl = list(hs), {h: 1.0 for h in hs}
     n_blocks = len(lines[hs[0]]) // B
     per_block = np.zeros(n_blocks)
     for h in used:
         z_line = lines[h]; E = Es[h][lag:lag + len(z_line)]
         for b in range(n_blocks):
             seg = z_line[b * B:(b + 1) * B]; e = E[b * B:(b + 1) * B]
-            per_block[b] += w[h] * np.abs(np.vdot(seg, e)) ** 2 / (B * (np.sum(np.abs(seg) ** 2) + 1e-20))
-    per_block /= sum(w[h] for h in used)
+            per_block[b] += wl[h] * np.abs(np.vdot(seg, e)) ** 2 / (B * (np.sum(np.abs(seg) ** 2) + 1e-20))
+    per_block /= sum(wl[h] for h in used) or 1
+    Z = np.where(np.isfinite(S), S, 0)                 # for the plot
 
     when = dt.datetime.fromtimestamp(start, PKT)
     print()
     print(f"Verdict:      {verdict}")
     print(f"Started at:   {when:%Y-%m-%d %H:%M:%S}.{int(when.microsecond / 1e5)} PKT  (unix {start:.2f})")
-    print(f"Strength:     {z_score:.1f}  (how far above a typical wrong time)")
-    print(f"vs next best: {margin:.2f}x  (next best is {dt.datetime.fromtimestamp(sec[0] + second, PKT):%H:%M:%S}, strength {z2:.1f})")
+    odds = "unknown" if not np.isfinite(chance) else ("better than 1 in a billion" if chance < 1e-9 else f"about 1 in {1 / chance:,.0f}")
+    print(f"Coincidence:  {odds}  (chance that some wrong time in this search scores this well)")
+    print(f"Strength:     {s_best:.1f}  (next best {s2:.1f} at {dt.datetime.fromtimestamp(sec[0] + second, PKT):%H:%M:%S})")
     print(f"Hum lock:     {per_block.mean() * 100:.1f}% of the hum-band sound follows the grid at that time")
-    print(f"Agreeing:     {', '.join(f'{50 * h} Hz' for h in agree) or 'none'}  (hum lines whose own best time is within 2 s)")
 
     # Where in the recording the lock holds. A long stretch that drops to the noise level
     # in the middle of a recording can mean the hum was masked there, or the clip was edited.
@@ -267,7 +276,7 @@ def main():
         x = [dt.datetime.fromtimestamp(sec[0] + i, PKT) for i in range(len(Z))]
         ax[0].plot(x, Z, lw=0.6)
         ax[0].axvline(when, color="r", lw=1)
-        ax[0].set_ylabel("strength (z)"); ax[0].set_title(f"Every possible start time  ({verdict}, strength {z_score:.1f})")
+        ax[0].set_ylabel("strength (z)"); ax[0].set_title(f"Every possible start time  ({verdict}, coincidence {odds})")
         ax[1].plot(np.arange(n_blocks) * BLOCK_S, per_block * 100, lw=0.8)
         ax[1].set_xlabel("seconds into the recording"); ax[1].set_ylabel("hum lock %")
         ax[1].set_title("Lock along the recording at the matched time")

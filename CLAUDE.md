@@ -44,11 +44,13 @@ log gives its start time.
   start time and checks the recording against it (like a GPS receiver looking for a known
   code). On a real 50-minute iPhone video it matched to within 0.6 s; 10 of 12 two-minute
   pieces of it matched too. Faint-hum clips (IMG_0208, IMG_0398) put the right time on top
-  but are not confident yet. A MATCH now also needs at least 2 hum lines that agree on the same
-  second (added 10 Dec after a false MATCH on a wrong-day log); otherwise it is POSSIBLE.
+  but are not confident yet. The verdict is the chance of a coincidence ("1 in N" across the whole
+  search): MATCH better than 1 in 1,000, LIKELY 1 in 100 to 1,000, POSSIBLE 1 in 20 to 100.
+  Next: 20 to 30 varied real clips to check these odds beyond the a1 recording.
 - **Recording check page:** `/check` on the server (signed-in users) runs a JavaScript port of
   `match.py` in the browser (`server/web/check-worker.js`); the file is never uploaded. Keep the
-  two in step: a change to the matching in one belongs in the other.
+  two in step: a change to the matching in one belongs in the other. **Open:** `check-worker.js`
+  still uses the old two-hum-lines rule; it needs the "1 in N" verdict from `match.py` (PR #3).
 - **Accounts:** people sign up at `/register` and wait for an admin to approve them in the explorer
   (Admin > Accounts). Built-in accounts in the WSGI file can't be changed from the site.
 - **Known limits:** many recordings carry no hum at all (for example a laptop on battery in a
