@@ -1,0 +1,115 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>GridPrint · check a recording</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5.3.0/wdth.css" integrity="sha384-WQqnp9hDfoH3W8tz8N27r/2KCPxaxoS9L8KDqmXZdjhQOsnqVEV0GNrH+R6M0y4M" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.3.0/400.css" integrity="sha384-by8hCwJDxTOUHMGBI4elNkybAoX7Gs45s1pbgL9fdUTDy+tXTA+tZmiU+0LkwckA" crossorigin="anonymous">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.3.0/600.css" integrity="sha384-1dcQop1Fsaw4/4DmZbwqeTSgod1K+Zkz3QWtbAUGxmw7ECfIGKOHUIRKcGtpdNHx" crossorigin="anonymous">
+<style>__BASE_CSS__
+.ghost{background:transparent}
+.appbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px clamp(14px,3vw,32px);
+  background:rgba(10,17,32,.72);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid rgba(36,50,79,.7)}
+.brand{display:flex;align-items:center;gap:9px;font:700 21px/1 var(--disp);font-stretch:80%;color:var(--ink);text-decoration:none}
+.brand svg{width:28px;height:16px}
+.crumb{color:var(--mut);font-size:14px;padding-left:12px;border-left:1px solid var(--line)}
+.grow{flex:1}.who{display:flex;gap:10px;align-items:center}.who a.ghost{color:var(--ink);border:1px solid #2A3A5C;border-radius:8px}
+@media(max-width:600px){.crumb{display:none}}
+body{min-height:100vh;background:radial-gradient(1200px 600px at 70% -10%,rgba(242,162,58,.07),transparent 60%),
+  linear-gradient(rgba(132,148,178,.035) 1px,transparent 1px) 0 0/100% 32px,linear-gradient(90deg,rgba(132,148,178,.035) 1px,transparent 1px) 0 0/32px 100%,var(--bg)}
+.ck{max-width:980px;margin:0 auto;padding:28px 18px 80px;display:grid;gap:18px}
+.ck h1{font:700 clamp(30px,5vw,46px)/1.05 var(--disp);font-stretch:86%;margin:8px 0 6px}
+.ck .intro{color:var(--mut);font-size:16px;max-width:62ch;margin:0}
+.box{background:linear-gradient(180deg,rgba(23,35,61,.92),rgba(18,29,51,.92));border:1px solid var(--line);border-radius:18px;padding:20px;min-width:0}
+.box h2{font:650 19px/1.2 var(--disp);font-stretch:90%;margin:0 0 12px;display:flex;gap:10px;align-items:center}
+.box h2 b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#1a1205;font:700 14px/1 var(--disp)}
+.drop{display:grid;place-items:center;text-align:center;gap:8px;border:1.5px dashed var(--line);border-radius:14px;padding:30px 16px;cursor:pointer;transition:border-color .2s,background .2s}
+.drop:hover,.drop.over,.drop:focus-within{border-color:var(--acc);background:rgba(242,162,58,.05)}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.drop strong{font:650 17px/1.3 var(--disp)}
+.drop span{color:var(--mut);font-size:13px}
+.file{margin-top:12px;display:none;gap:4px 16px;grid-template-columns:auto 1fr;font-size:14px}
+.file.on{display:grid}.file dt{color:var(--mut)}.file dd{margin:0;overflow-wrap:anywhere}
+.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+label.f{display:grid;gap:6px;font-size:13px;color:var(--mut);font-weight:600}
+label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;color:var(--ink);background:#0d1628;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
+.hint{color:var(--mut);font-size:13px;margin:10px 0 0}
+.go{margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.go button{font:650 16px/1 var(--disp);background:var(--acc);color:#1a1205;border:0;border-radius:12px;padding:14px 22px;min-height:48px;cursor:pointer}
+.go button:disabled{opacity:.45;cursor:not-allowed}
+.priv{font-size:13px;color:var(--ok)}
+.prog{display:none;gap:8px}.prog.on{display:grid}
+.bar{height:8px;border-radius:99px;background:#0d1628;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
+#stage{font-size:14px;color:var(--mut)}
+.res{display:none}.res.on{display:block}
+.chip{display:inline-block;font:700 13px/1 var(--disp);letter-spacing:.04em;padding:7px 11px;border-radius:99px;margin-bottom:12px}
+.chip.m{background:rgba(61,214,140,.15);color:var(--ok)}.chip.p{background:rgba(242,162,58,.16);color:var(--acc)}.chip.n{background:rgba(132,148,178,.16);color:var(--mut)}
+.when{font:700 clamp(30px,6vw,52px)/1 var(--disp);font-stretch:84%;font-variant-numeric:tabular-nums}
+.when small{display:block;font:400 15px/1.4 'IBM Plex Sans',sans-serif;color:var(--mut);margin-top:8px}
+.say{font-size:16px;max-width:66ch;margin:14px 0 0}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:18px}
+.stats div{background:#0f1a2f;padding:12px}.stats b{display:block;font:700 22px/1.1 var(--disp);font-variant-numeric:tabular-nums}.stats span{font-size:12px;color:var(--mut)}
+.fig{position:relative;height:220px;margin-top:18px}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:13px;color:var(--mut);margin:6px 0 0}
+.lock{display:flex;gap:3px;align-items:flex-end;height:70px;margin-top:16px}
+.lock i{flex:1;min-width:3px;background:var(--acc);border-radius:3px 3px 0 0;opacity:.85}
+.err{display:none;border-color:rgba(242,85,90,.5)}.err.on{display:block}.err p{margin:0;color:var(--bad)}
+.notes{color:var(--mut);font-size:13px;line-height:1.6;margin:0;padding-left:18px}
+@media(max-width:700px){.row{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header class="appbar">
+ <a class="brand" href="__PREFIX__/" aria-label="GridPrint home"><svg viewBox="0 0 30 18" aria-hidden="true"><path d="M1 9 Q4.5 1 8 9 T15 9 T22 9 T29 9" fill="none" stroke="#F2A23A" stroke-width="2.4" stroke-linecap="round"/></svg>GridPrint</a>
+ <span class="crumb">Check a recording</span>
+ <span class="grow"></span>
+ <div class="who"><a class="ghost" href="__PREFIX__/explorer" style="text-decoration:none;padding:8px 12px">Explorer</a>
+  <form method="post" action="__PREFIX__/logout" style="margin:0"><button class="ghost" type="submit">Sign out</button></form></div>
+</header>
+<main class="ck">
+ <div>
+  <h1>When was this recorded?</h1>
+  <p class="intro">Pick a video or audio file. GridPrint pulls the faint mains hum out of its sound and slides it along our station's log of the grid. Where they lock together is when it was recorded.</p>
+ </div>
+
+ <section class="box" aria-labelledby="s1">
+  <h2 id="s1"><b>1</b>Your recording</h2>
+  <label class="drop" id="drop"><input type="file" id="file" accept="video/*,audio/*,.mp4,.mov,.m4a,.mp3,.wav,.ogg,.opus,.webm">
+   <strong>Choose a video or audio file</strong><span>or drop it here. At least 8 seconds; a few minutes works best.</span></label>
+  <dl class="file" id="finfo"><dt>File</dt><dd id="fname"></dd><dt>Size</dt><dd id="fsize"></dd><dt>File date</dt><dd id="fdate"></dd></dl>
+ </section>
+
+ <section class="box" aria-labelledby="s2">
+  <h2 id="s2"><b>2</b>When could it have been made?</h2>
+  <div class="row">
+   <label class="f">Station<select id="station"></select></label>
+   <label class="f">Search from (PKT)<input type="datetime-local" id="from" step="60"></label>
+   <label class="f">Search to (PKT)<input type="datetime-local" id="to" step="60"></label>
+  </div>
+  <p class="hint">Up to 12 hours. We start with 3 hours either side of the file's date, but that date is often when the file was copied, so widen it if you're not sure.</p>
+  <div class="go"><button id="run" disabled>Find the time</button><span class="priv">Your file stays on this device. Only the station log is downloaded.</span></div>
+ </section>
+
+ <section class="box prog" id="prog" aria-live="polite"><div id="stage">Starting</div><div class="bar"><i id="pbar"></i></div></section>
+ <section class="box err" id="err" role="alert"><p id="errmsg"></p></section>
+
+ <section class="box res" id="res" aria-live="polite">
+  <span class="chip" id="chip"></span>
+  <div class="when" id="when"></div>
+  <p class="say" id="say"></p>
+  <div class="stats">
+   <div><b id="st1"></b><span>strength (above a typical wrong time)</span></div>
+   <div><b id="st2"></b><span>vs the next best time</span></div>
+   <div><b id="st3"></b><span>hum lines agreeing</span></div>
+   <div><b id="st4"></b><span>of the hum follows the grid</span></div>
+  </div>
+  <div class="fig" id="fig"><canvas id="cv" aria-label="Match strength for every possible start time"></canvas></div>
+  <p class="cap">Every possible start time in the window. A real match is one tall, lonely spike.</p>
+  <div class="lock" id="lock" aria-label="How well the hum follows the grid along the recording"></div>
+  <p class="cap" id="lockcap"></p>
+  <ul class="notes">
+   <li>No match means "can't tell", never "fake". Many recordings carry no usable hum: phones often filter it out, and battery-powered devices away from mains hear little.</li>
+   <li>The station only knows the grid while it is on mains. Times when it ran on backup power are left out of the search.</li>
+   <li>Matching uses the same method as GridPrint's analysis/match.py, run inside your browser.</li>
+  </ul>
+ </section>
+</main>
+<script src="__PREFIX__/static/check.js" defer></script>
+</body></html>
