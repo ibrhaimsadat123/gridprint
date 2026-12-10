@@ -294,6 +294,7 @@ Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with h
 
 One line per important change, newest first: date, who, what.
 
+- 2026-12-10, Ibrahim: accounts. Anyone can sign up at `/register`; the account waits until an admin approves it (explorer > Admin > Accounts: approve, reject, disable, make admin, delete). Everyone can change their own password (Account button). Registered accounts live in `AUTH_DIR/users.json`; built-in ones in the WSGI file still work and can't be changed from the site. Branch `ibrahim/accounts`, not deployed.
 - 2026-12-10, Abdullah (approved by Ibrahim): `match.py` now needs 2+ agreeing hum lines for a MATCH (Karachi vs the 28 Nov log was a false MATCH; now POSSIBLE). Re-check the iPhone a1 pieces with it.
 - 2026-12-10, Abdullah: recording check page `/check` (browser-only JS port of `match.py`, same two-line rule), new `/api/log` for signed-in users (max 12 h), CSP `worker-src 'self'`; PR #1, deployed before merge (see below).
 - 2026-12-10, Abdullah: deployed recording check (/check, PR #1 at 945790f) to PythonAnywhere before merge; this also put earlier `master` server changes live. WSGI backup ~/wsgi_backup_2026-12-10_before_check.py
