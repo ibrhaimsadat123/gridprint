@@ -225,6 +225,14 @@ def main():
     else:
         verdict = "NO MATCH"
 
+    # A real recording's hum shows up on several hum lines that each point at the same second on their own.
+    # If only one line carries the "match", it can be a coincidence: call it possible, not certain.
+    # Tested (Dec 2026): Karachi recording vs the right log, 100/200/300/400 Hz all agree;
+    # vs the 28 Nov log (a false MATCH before this rule, strength 21.6, 1.63x), only 100 Hz points there.
+    agree = [h for h in hs if peak[h] >= NOISE_Z and abs(int(np.argmax(zs[h])) - best) <= 2]
+    if verdict == "MATCH" and len(agree) < 2:
+        verdict = "POSSIBLE (check by hand: only one hum line agrees)"
+
     # How much of the hum band follows the grid, block by block, at the chosen time
     used = [h for h in hs if w[h] > 0]
     n_blocks = len(lines[hs[0]]) // B
@@ -243,6 +251,7 @@ def main():
     print(f"Strength:     {z_score:.1f}  (how far above a typical wrong time)")
     print(f"vs next best: {margin:.2f}x  (next best is {dt.datetime.fromtimestamp(sec[0] + second, PKT):%H:%M:%S}, strength {z2:.1f})")
     print(f"Hum lock:     {per_block.mean() * 100:.1f}% of the hum-band sound follows the grid at that time")
+    print(f"Agreeing:     {', '.join(f'{50 * h} Hz' for h in agree) or 'none'}  (hum lines whose own best time is within 2 s)")
 
     # Where in the recording the lock holds. A long stretch that drops to the noise level
     # in the middle of a recording can mean the hum was masked there, or the clip was edited.
