@@ -3047,137 +3047,232 @@ if(anim){
 # downloads the station log for the chosen window from /api/log and runs check-worker.js, a JS port of analysis/match.py.
 CHECK_HTML = r'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>GridPrint · check a recording</title>
+<title>GridPrint · when was this recorded?</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/bricolage-grotesque@5.3.0/wdth.css" integrity="sha384-WQqnp9hDfoH3W8tz8N27r/2KCPxaxoS9L8KDqmXZdjhQOsnqVEV0GNrH+R6M0y4M" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.3.0/400.css" integrity="sha384-by8hCwJDxTOUHMGBI4elNkybAoX7Gs45s1pbgL9fdUTDy+tXTA+tZmiU+0LkwckA" crossorigin="anonymous">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5.3.0/600.css" integrity="sha384-1dcQop1Fsaw4/4DmZbwqeTSgod1K+Zkz3QWtbAUGxmw7ECfIGKOHUIRKcGtpdNHx" crossorigin="anonymous">
 <style>__BASE_CSS__
+/* Recording check. Same look as the explorer: night navy, amber signal, Bricolage + Plex. */
+[hidden]{display:none!important}
 .ghost{background:transparent}
 .appbar{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px clamp(14px,3vw,32px);
   background:rgba(10,17,32,.72);backdrop-filter:blur(14px) saturate(1.2);border-bottom:1px solid rgba(36,50,79,.7)}
 .brand{display:flex;align-items:center;gap:9px;font:700 21px/1 var(--disp);font-stretch:80%;color:var(--ink);text-decoration:none}
 .brand svg{width:28px;height:16px}
 .crumb{color:var(--mut);font-size:14px;padding-left:12px;border-left:1px solid var(--line)}
-.grow{flex:1}.who{display:flex;gap:10px;align-items:center}.who a.ghost{color:var(--ink);border:1px solid #2A3A5C;border-radius:8px}
-@media(max-width:600px){.crumb{display:none}}
-body{min-height:100vh;background:radial-gradient(1200px 600px at 70% -10%,rgba(242,162,58,.07),transparent 60%),
+.grow{flex:1}.who{display:flex;gap:10px;align-items:center}
+.who a.ghost{color:var(--ink);border:1px solid #2A3A5C;border-radius:8px;text-decoration:none;padding:8px 12px}
+body{min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(242,162,58,.10),transparent 60%),
   linear-gradient(rgba(132,148,178,.035) 1px,transparent 1px) 0 0/100% 32px,linear-gradient(90deg,rgba(132,148,178,.035) 1px,transparent 1px) 0 0/32px 100%,var(--bg)}
-.ck{max-width:980px;margin:0 auto;padding:28px 18px 80px;display:grid;gap:18px}
-.ck h1{font:700 clamp(30px,5vw,46px)/1.05 var(--disp);font-stretch:86%;margin:8px 0 6px}
-.ck .intro{color:var(--mut);font-size:16px;max-width:62ch;margin:0}
-.box{background:linear-gradient(180deg,rgba(23,35,61,.92),rgba(18,29,51,.92));border:1px solid var(--line);border-radius:18px;padding:20px;min-width:0}
-.box h2{font:650 19px/1.2 var(--disp);font-stretch:90%;margin:0 0 12px;display:flex;gap:10px;align-items:center}
-.box h2 b{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#1a1205;font:700 14px/1 var(--disp)}
-.drop{display:grid;place-items:center;text-align:center;gap:8px;border:1.5px dashed var(--line);border-radius:14px;padding:30px 16px;cursor:pointer;transition:border-color .2s,background .2s}
-.drop:hover,.drop.over,.drop:focus-within{border-color:var(--acc);background:rgba(242,162,58,.05)}
-.drop input{position:absolute;width:1px;height:1px;opacity:0}
-.drop strong{font:650 17px/1.3 var(--disp)}
-.drop span{color:var(--mut);font-size:13px}
-.file{margin-top:12px;display:none;gap:4px 16px;grid-template-columns:auto 1fr;font-size:14px}
-.file.on{display:grid}.file dt{color:var(--mut)}.file dd{margin:0;overflow-wrap:anywhere}
-.row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-label.f{display:grid;gap:6px;font-size:13px;color:var(--mut);font-weight:600}
-label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;color:var(--ink);background:#0d1628;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:44px;width:100%}
-.hint{color:var(--mut);font-size:13px;margin:10px 0 0}
-.go{margin-top:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-.go button{font:650 16px/1 var(--disp);background:var(--acc);color:#1a1205;border:0;border-radius:12px;padding:14px 22px;min-height:48px;cursor:pointer}
-.go button:disabled{opacity:.45;cursor:not-allowed}
-.priv{font-size:13px;color:var(--ok)}
-.prog{display:none;gap:8px}.prog.on{display:grid}
-.bar{height:8px;border-radius:99px;background:#0d1628;overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
-#stage{font-size:14px;color:var(--mut)}
-.res{display:none}.res.on{display:block}
-.chip{display:inline-block;font:700 13px/1 var(--disp);letter-spacing:.04em;padding:7px 11px;border-radius:99px;margin-bottom:12px}
-.chip.m{background:rgba(61,214,140,.15);color:var(--ok)}.chip.p{background:rgba(242,162,58,.16);color:var(--acc)}.chip.n{background:rgba(132,148,178,.16);color:var(--mut)}
-.when{font:700 clamp(30px,6vw,52px)/1 var(--disp);font-stretch:84%;font-variant-numeric:tabular-nums}
-.when small{display:block;font:400 15px/1.4 'IBM Plex Sans',sans-serif;color:var(--mut);margin-top:8px}
-.say{font-size:16px;max-width:66ch;margin:14px 0 0}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:18px}
-.stats div{background:#0f1a2f;padding:12px}.stats b{display:block;font:700 22px/1.1 var(--disp);font-variant-numeric:tabular-nums}.stats span{font-size:12px;color:var(--mut)}
-.fig{position:relative;height:220px;margin-top:18px}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
-.cap{font-size:13px;color:var(--mut);margin:6px 0 0}
-.lock{display:flex;gap:3px;align-items:flex-end;height:70px;margin-top:16px}
-.lock i{flex:1;min-width:3px;background:var(--acc);border-radius:3px 3px 0 0;opacity:.85}
-.err{display:none;border-color:rgba(242,85,90,.5)}.err.on{display:block}.err p{margin:0;color:var(--bad)}
-.notes{color:var(--mut);font-size:13px;line-height:1.6;margin:0;padding-left:18px}
-@media(max-width:700px){.row{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+.ck{max-width:1040px;margin:0 auto;padding:clamp(20px,4vw,40px) clamp(14px,3vw,24px) 96px;display:grid;gap:16px}
+.hero{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:28px;align-items:end;margin-bottom:8px}
+.hero h1{font:700 clamp(34px,5.6vw,58px)/1 var(--disp);font-stretch:82%;margin:0;letter-spacing:-.01em}
+.hero h1 em{font-style:normal;color:var(--acc)}
+.hero p{color:var(--mut);font-size:16px;line-height:1.6;margin:12px 0 0;max-width:56ch}
+.how{display:grid;gap:10px;margin:0;padding:0;list-style:none;counter-reset:s}
+.how li{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;font-size:14px;color:var(--mut);line-height:1.45}
+.how li::before{counter-increment:s;content:counter(s);display:grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);color:var(--acc);font:700 12px/1 var(--disp)}
+.how b{color:var(--ink);font-weight:600}
+.card{background:linear-gradient(180deg,rgba(23,35,61,.94),rgba(17,27,48,.94));border:1px solid var(--line);border-radius:20px;padding:clamp(16px,2.6vw,24px);min-width:0}
+.card h2{display:flex;align-items:center;gap:10px;font:650 18px/1.2 var(--disp);font-stretch:90%;margin:0 0 14px}
+.card h2 .n{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--acc);color:#1a1205;font:700 13px/1 var(--disp)}
+.card.dim{opacity:.55}
+@media(max-width:820px){.hero{grid-template-columns:1fr}}
+@media(max-width:600px){.crumb{display:none}}
 </style></head><body>
 <header class="appbar">
  <a class="brand" href="__PREFIX__/" aria-label="GridPrint home"><svg viewBox="0 0 30 18" aria-hidden="true"><path d="M1 9 Q4.5 1 8 9 T15 9 T22 9 T29 9" fill="none" stroke="#F2A23A" stroke-width="2.4" stroke-linecap="round"/></svg>GridPrint</a>
- <span class="crumb">Check a recording</span>
+ <span class="crumb">Recording check</span>
  <span class="grow"></span>
- <div class="who"><a class="ghost" href="__PREFIX__/explorer" style="text-decoration:none;padding:8px 12px">Explorer</a>
+ <div class="who"><a class="ghost" href="__PREFIX__/explorer">Explorer</a>
   <form method="post" action="__PREFIX__/logout" style="margin:0"><button class="ghost" type="submit">Sign out</button></form></div>
 </header>
 <main class="ck">
- <div>
-  <h1>When was this recorded?</h1>
-  <p class="intro">Pick a video or audio file. GridPrint pulls the faint mains hum out of its sound and slides it along our station's log of the grid. Where they lock together is when it was recorded.</p>
- </div>
-
- <section class="box" aria-labelledby="s1">
-  <h2 id="s1"><b>1</b>Your recording</h2>
-  <label class="drop" id="drop"><input type="file" id="file" accept="video/*,audio/*,.mp4,.mov,.m4a,.mp3,.wav,.ogg,.opus,.webm">
-   <strong>Choose a video or audio file</strong><span>or drop it here. At least 8 seconds; a few minutes works best.</span></label>
-  <dl class="file" id="finfo"><dt>File</dt><dd id="fname"></dd><dt>Size</dt><dd id="fsize"></dd><dt>File date</dt><dd id="fdate"></dd></dl>
+ <section class="hero">
+  <div>
+   <h1>When was this <em>recorded?</em></h1>
+   <p>Every socket in Pakistan hums the same drifting note, and our station writes it down every second. Give us a video or voice note and we'll find the moment its hum fits the log.</p>
+  </div>
+  <ol class="how">
+   <li><span><b>Pick a file.</b> It's read on this device and never uploaded.</span></li>
+   <li><span><b>Say roughly when.</b> A window of up to 12 hours.</span></li>
+   <li><span><b>Get the start time</b>, with how sure we are.</span></li>
+  </ol>
  </section>
 
- <section class="box" aria-labelledby="s2">
-  <h2 id="s2"><b>2</b>When could it have been made?</h2>
-  <div class="row">
+<style>
+.drop{position:relative;display:grid;place-items:center;gap:10px;text-align:center;min-height:190px;padding:28px 18px;border:1.5px dashed #33476e;border-radius:16px;cursor:pointer;
+  background:repeating-linear-gradient(90deg,rgba(242,162,58,.035) 0 2px,transparent 2px 14px);transition:border-color .2s,background-color .2s}
+.drop:hover,.drop.over,.drop:focus-within{border-color:var(--acc);background-color:rgba(242,162,58,.05)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop svg{width:120px;height:36px}
+.drop strong{font:650 19px/1.25 var(--disp)}
+.drop span{color:var(--mut);font-size:13px}
+.file{display:none;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+.file.on{display:grid}
+.ficon{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:rgba(242,162,58,.14);color:var(--acc);font:700 12px/1 var(--disp)}
+.fname{font-weight:600;overflow-wrap:anywhere}
+.fmeta{color:var(--mut);font-size:13px;margin-top:2px}
+.wave{grid-column:1/-1;position:relative;height:64px;border-radius:10px;background:#0c1527;overflow:hidden}
+.wave canvas{position:absolute;inset:0;width:100%;height:100%}
+.wave .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:13px}
+.linkbtn{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 13px;min-height:40px;font:600 13px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
+.linkbtn:hover{border-color:var(--acc);color:var(--acc)}
+</style>
+ <section class="card" id="c1" aria-labelledby="h1t">
+  <h2 id="h1t"><span class="n">1</span>Your recording</h2>
+  <label class="drop" id="drop">
+   <input type="file" id="file" accept="video/*,audio/*,.mp4,.mov,.m4a,.mp3,.wav,.ogg,.opus,.webm,.aac">
+   <svg viewBox="0 0 120 36" aria-hidden="true"><path d="M2 18 Q8 4 14 18 T26 18 T38 18 T50 18 T62 18 T74 18 T86 18 T98 18 T110 18 T118 18" fill="none" stroke="#F2A23A" stroke-width="2" stroke-linecap="round" opacity=".9"/></svg>
+   <strong>Drop a video or audio file, or click to choose</strong>
+   <span>MP4, MOV, M4A, MP3, WAV, WhatsApp voice notes. At least 8 seconds; a few minutes is best.</span>
+  </label>
+  <div class="file" id="finfo">
+   <div class="ficon" id="fext">MP4</div>
+   <div><div class="fname" id="fname"></div><div class="fmeta" id="fmeta"></div></div>
+   <button class="linkbtn" id="change" type="button">Change file</button>
+   <div class="wave"><canvas id="wv" aria-hidden="true"></canvas><div class="msg" id="wmsg">Reading the sound on this device</div></div>
+  </div>
+ </section>
+
+<style>
+.grid3{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr) minmax(0,1fr);gap:12px}
+label.f{display:grid;gap:6px;font-size:13px;color:var(--mut);font-weight:600}
+label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;color:var(--ink);background:#0c1527;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-height:46px;width:100%;color-scheme:dark}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
+.chipb{background:#0c1527;border:1px solid var(--line);color:var(--ink);border-radius:99px;padding:9px 14px;min-height:40px;font:600 13px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
+.chipb:hover{border-color:var(--acc)}.chipb[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a1205}
+.summary{margin:14px 0 0;font-size:14px;color:var(--mut);line-height:1.5}.summary b{color:var(--ink);font-weight:600}
+.go{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:18px}
+#run{font:650 17px/1 var(--disp);background:var(--acc);color:#1a1205;border:0;border-radius:14px;padding:16px 26px;min-height:52px;cursor:pointer;box-shadow:0 10px 30px -12px rgba(242,162,58,.6)}
+#run:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+.priv{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ok)}
+.priv svg{width:14px;height:14px;flex:none}
+@media(max-width:700px){.grid3{grid-template-columns:1fr}}
+</style>
+ <section class="card dim" id="c2" aria-labelledby="h2t">
+  <h2 id="h2t"><span class="n">2</span>Roughly when could it have been made?</h2>
+  <div class="grid3">
    <label class="f">Station<select id="station"></select></label>
-   <label class="f">Search from (PKT)<input type="datetime-local" id="from" step="60"></label>
-   <label class="f">Search to (PKT)<input type="datetime-local" id="to" step="60"></label>
+   <label class="f">From (PKT)<input type="datetime-local" id="from" step="60"></label>
+   <label class="f">To (PKT)<input type="datetime-local" id="to" step="60"></label>
   </div>
-  <p class="hint">Up to 12 hours. We start with 3 hours either side of the file's date, but that date is often when the file was copied, so widen it if you're not sure.</p>
-  <div class="go"><button id="run" disabled>Find the time</button><span class="priv">Your file stays on this device. Only the station log is downloaded.</span></div>
+  <div class="presets" role="group" aria-label="Quick windows">
+   <button class="chipb" type="button" data-w="1">1 h around file date</button>
+   <button class="chipb" type="button" data-w="3" aria-pressed="true">3 h around file date</button>
+   <button class="chipb" type="button" data-w="6">6 h around file date</button>
+   <button class="chipb" type="button" data-w="last12">Last 12 hours</button>
+  </div>
+  <p class="summary" id="summary">Pick a file first.</p>
+  <div class="go">
+   <button id="run" type="button" disabled>Find the time</button>
+   <span class="priv"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1 2 3.5v4C2 11 4.6 14 8 15c3.4-1 6-4 6-7.5v-4Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Your file stays on this device. Only the station log is downloaded.</span>
+  </div>
  </section>
 
- <section class="box prog" id="prog" aria-live="polite"><div id="stage">Starting</div><div class="bar"><i id="pbar"></i></div></section>
- <section class="box err" id="err" role="alert"><p id="errmsg"></p></section>
+<style>
+.prog{display:none}.prog.on{display:block}
+.steps{display:grid;gap:12px;margin:0;padding:0;list-style:none}
+.steps li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:12px;align-items:center;color:var(--mut);font-size:15px}
+.steps li i{width:22px;height:22px;border-radius:50%;border:2px solid #33476e;display:grid;place-items:center}
+.steps li.now{color:var(--ink)}.steps li.now i{border-color:var(--acc);border-top-color:transparent;animation:spin .8s linear infinite}
+.steps li.done{color:var(--ink)}.steps li.done i{background:var(--ok);border-color:var(--ok)}
+.steps li.done i::after{content:'';width:6px;height:10px;border:solid #0b1a12;border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.lines{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 0 38px}
+.lines span{font:600 12px/1 'IBM Plex Sans',sans-serif;padding:6px 9px;border-radius:99px;background:#0c1527;color:var(--mut);border:1px solid var(--line)}
+.lines span.done{color:var(--ink);border-color:rgba(242,162,58,.5)}
+.bar{height:6px;border-radius:99px;background:#0c1527;overflow:hidden;margin-top:16px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
+.err{display:none;border-color:rgba(242,85,90,.45)}.err.on{display:block}.err p{margin:0;color:var(--bad);line-height:1.5}
+</style>
+ <section class="card prog" id="prog" aria-live="polite">
+  <h2><span class="n">3</span>Finding the time</h2>
+  <ol class="steps">
+   <li id="s-read"><i></i><span>Reading the sound in your file</span></li>
+   <li id="s-log"><i></i><span id="s-log-t">Downloading the station log</span></li>
+   <li id="s-search"><i></i><span>Sliding the hum along the log, one hum line at a time</span></li>
+  </ol>
+  <div class="lines" id="lines"></div>
+  <div class="bar"><i id="pbar"></i></div>
+ </section>
+ <section class="card err" id="err" role="alert"><p id="errmsg"></p></section>
 
- <section class="box res" id="res" aria-live="polite">
-  <span class="chip" id="chip"></span>
-  <div class="when" id="when"></div>
-  <p class="say" id="say"></p>
-  <div class="stats">
-   <div><b id="st1"></b><span>strength (above a typical wrong time)</span></div>
-   <div><b id="st2"></b><span>vs the next best time</span></div>
-   <div><b id="st3"></b><span>hum lines agreeing</span></div>
-   <div><b id="st4"></b><span>of the hum follows the grid</span></div>
+<style>
+.res{display:none;overflow:hidden;position:relative}.res.on{display:block}
+.res::before{content:'';position:absolute;inset:0 0 auto 0;height:4px;background:var(--rc,#8494B2)}
+.res.m{--rc:var(--ok)}.res.p{--rc:var(--acc)}.res.n{--rc:#8494B2}
+.verdict{display:inline-flex;align-items:center;gap:8px;font:700 13px/1 var(--disp);letter-spacing:.05em;padding:8px 12px;border-radius:99px;background:color-mix(in srgb,var(--rc) 16%,transparent);color:var(--rc)}
+.verdict::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+.rtop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+.when{font:700 clamp(40px,8vw,76px)/.95 var(--disp);font-stretch:80%;font-variant-numeric:tabular-nums;margin:14px 0 0;letter-spacing:-.01em}
+.when small{display:block;font:400 15px/1.4 'IBM Plex Sans',sans-serif;color:var(--mut);margin-top:10px;letter-spacing:0}
+.ractions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.say{font-size:16px;line-height:1.6;max-width:68ch;margin:16px 0 0}
+.agree{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.agree span{font:600 12px/1 'IBM Plex Sans',sans-serif;padding:7px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+.agree span.on{background:color-mix(in srgb,var(--rc) 18%,transparent);border-color:transparent;color:var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:20px}
+.stats div{background:#0f1a2f;padding:14px}.stats b{display:block;font:700 24px/1.1 var(--disp);font-variant-numeric:tabular-nums}.stats span{font-size:12px;color:var(--mut);line-height:1.4;display:block;margin-top:4px}
+.panel{margin-top:22px}
+.panel h3{font:650 15px/1.2 var(--disp);margin:0 0 4px}
+.fig{position:relative;height:200px;margin-top:10px}.fig canvas{position:absolute;inset:0;width:100%;height:100%}
+.cap{font-size:13px;color:var(--mut);margin:6px 0 0;line-height:1.5}
+.lock{display:flex;gap:3px;align-items:flex-end;height:64px;margin-top:10px}
+.lock i{flex:1;min-width:3px;background:var(--rc);border-radius:3px 3px 0 0;opacity:.85}
+.notes{color:var(--mut);font-size:13px;line-height:1.6;margin:22px 0 0;padding:14px 16px 14px 32px;border-radius:12px;background:#0c1527}
+@media(max-width:700px){.rtop{grid-template-columns:1fr}.ractions{justify-content:flex-start}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+ <section class="card res" id="res" aria-live="polite">
+  <div class="rtop">
+   <div><span class="verdict" id="chip"></span><div class="when" id="when"></div></div>
+   <div class="ractions"><button class="linkbtn" id="copy" type="button">Copy result</button><button class="linkbtn" id="again" type="button">Check another file</button></div>
   </div>
-  <div class="fig" id="fig"><canvas id="cv" aria-label="Match strength for every possible start time"></canvas></div>
-  <p class="cap">Every possible start time in the window. A real match is one tall, lonely spike.</p>
-  <div class="lock" id="lock" aria-label="How well the hum follows the grid along the recording"></div>
-  <p class="cap" id="lockcap"></p>
+  <p class="say" id="say"></p>
+  <div class="agree" id="agree" aria-label="Hum lines"></div>
+  <div class="stats">
+   <div><b id="st1"></b><span>strength, above a typical wrong time (8+ is strong)</span></div>
+   <div><b id="st2"></b><span>vs the next best time (1.5x+ stands out)</span></div>
+   <div><b id="st3"></b><span>hum lines agreeing (2+ needed for a match)</span></div>
+   <div><b id="st4"></b><span>of the hum follows the grid at that time</span></div>
+  </div>
+  <div class="panel"><h3>Every possible start time</h3>
+   <div class="fig" id="fig"><canvas id="cv" aria-label="Match strength for every possible start time in the window"></canvas></div>
+   <p class="cap">A real match is one tall, lonely spike. The dashed line is the strength a match needs.</p></div>
+  <div class="panel"><h3>Along the recording</h3>
+   <div class="lock" id="lock" aria-label="How well the hum follows the grid through the recording"></div>
+   <p class="cap" id="lockcap"></p></div>
   <ul class="notes">
-   <li>No match means "can't tell", never "fake". Many recordings carry no usable hum: phones often filter it out, and battery-powered devices away from mains hear little.</li>
-   <li>The station only knows the grid while it is on mains. Times when it ran on backup power are left out of the search.</li>
-   <li>Matching uses the same method as GridPrint's analysis/match.py, run inside your browser.</li>
+   <li>No match means "can't tell", never "fake". Phones often filter the hum out, and battery devices away from mains hear little of it.</li>
+   <li>While our station runs on backup power it can't hear the grid, so those minutes are left out of the search.</li>
+   <li>Same method as GridPrint's analysis/match.py, run inside your browser.</li>
   </ul>
  </section>
 </main>
 <script src="__PREFIX__/static/check.js" defer></script>
 </body></html>
 '''
-CHECK_JS = r'''// GridPrint recording check: page logic. Decodes the file in the browser, downloads the station log for the
-// chosen window, and hands both to check-worker.js (a port of analysis/match.py). The file is never uploaded.
+CHECK_JS = r'''// GridPrint recording check: page logic. Reads the file in the browser as soon as it is picked, downloads the
+// station log for the chosen window from /api/log, and hands both to check-worker.js (a port of analysis/match.py).
+// The file itself is never uploaded.
 'use strict';
 (function () {
 const $ = id => document.getElementById(id);
 const base = location.pathname.replace(/\/check\/?$/, '').replace(/\/$/, '');
-const PKT = 5 * 3600, FS = 8000, MAX_H = 12;
+const PKT = 5 * 3600, FS = 8000, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad = n => String(n).padStart(2, '0');
-const pktParts = u => { const d = new Date((u + PKT) * 1000); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds(), ms: d.getUTCMilliseconds() }; };
-const toLocalInput = u => { const p = pktParts(u); return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`; };
-const fromLocalInput = v => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) / 1000 - PKT : NaN; };
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const fmtDay = u => { const p = pktParts(u); return `${p.d} ${MONTHS[p.mo - 1]} ${p.y}`; };
-const fmtTime = (u, tenths) => { const p = pktParts(u); return `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}${tenths ? '.' + Math.floor(p.ms / 100) : ''}`; };
-const fmtSize = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const parts = u => { const d = new Date((u + PKT) * 1000); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds(), ms: d.getUTCMilliseconds() }; };
+const toInput = u => { const p = parts(u); return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`; };
+const fromInput = v => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) / 1000 - PKT : NaN; };
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const day = u => { const p = parts(u); return `${p.d} ${MON[p.mo - 1]} ${p.y}`; };
+const hm = u => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}`; };
+const hms = (u, tenths) => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}${tenths ? '.' + Math.floor(p.ms / 100) : ''}`; };
+const size = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
+const mmss = s => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
+const span = s => s >= 3600 ? (s / 3600).toFixed(s % 3600 ? 1 : 0) + ' h' : Math.round(s / 60) + ' min';
 
-let file = null, busy = false;
+let file = null, audio = null, decoding = null, busy = false, preset = '3', lastR = null;
 
 // ---------- stations ----------
 fetch(base + '/api/stations', { credentials: 'same-origin' }).then(r => {
@@ -3186,44 +3281,65 @@ fetch(base + '/api/stations', { credentials: 'same-origin' }).then(r => {
 }).then(list => {
   const sel = $('station'); sel.textContent = '';
   (list || []).forEach(s => { const o = document.createElement('option'); o.value = s.station; o.textContent = s.station; sel.appendChild(o); });
-  const isb = [...sel.options].find(o => o.value === 'isb-01'); if (isb) sel.value = 'isb-01';
+  if ([...sel.options].some(o => o.value === 'isb-01')) sel.value = 'isb-01';
+  refresh();
 }).catch(() => {});
 
-// ---------- file ----------
-function pick(f) {
-  if (!f) return;
-  file = f;
-  $('fname').textContent = f.name; $('fsize').textContent = fmtSize(f.size);
-  const lm = f.lastModified ? f.lastModified / 1000 : Date.now() / 1000;
-  $('fdate').textContent = f.lastModified ? `${fmtDay(lm)}, ${fmtTime(lm)} PKT (may be when it was copied, not recorded)` : 'unknown';
-  $('finfo').classList.add('on');
-  const now = Date.now() / 1000;
-  $('from').value = toLocalInput(Math.min(lm, now) - 3 * 3600);
-  $('to').value = toLocalInput(Math.min(lm + 3 * 3600, now));
-  $('run').disabled = false;
+// ---------- picking a file ----------
+async function pick(f) {
+  if (!f || busy) return;
+  file = f; audio = null; lastR = null;
+  $('drop').hidden = true; $('finfo').classList.add('on');
+  $('fname').textContent = f.name;
+  const ext = (f.name.split('.').pop() || '').slice(0, 4).toUpperCase();
+  $('fext').textContent = ext || 'FILE';
+  $('fmeta').textContent = `${size(f.size)} · reading…`;
+  $('wmsg').hidden = false; $('wmsg').textContent = 'Reading the sound on this device';
+  clearCanvas($('wv'));
   $('res').classList.remove('on'); $('err').classList.remove('on');
+  $('c2').classList.remove('dim');
+  applyPreset(preset);
+  const job = decoding = decode(f);
+  try {
+    const a = await job;
+    if (job !== decoding) return;                       // a newer file was picked meanwhile
+    audio = a;
+    const dur = a.length / FS;
+    const lm = f.lastModified ? f.lastModified / 1000 : null;
+    $('fmeta').textContent = `${size(f.size)} · ${mmss(dur)} of sound` + (lm ? ` · file date ${day(lm)}, ${hm(lm)} PKT` : '');
+    $('wmsg').hidden = true; drawWave();
+    if (dur < 8) showErr('That recording is shorter than 8 seconds. GridPrint needs more sound to work with.');
+  } catch (e) {
+    if (job !== decoding) return;
+    $('fmeta').textContent = size(f.size);
+    $('wmsg').textContent = 'Could not read the sound';
+    showErr(e.message || String(e));
+  }
+  refresh();
 }
 $('file').addEventListener('change', e => pick(e.target.files[0]));
+$('change').addEventListener('click', () => { if (!busy) { $('file').value = ''; $('file').click(); } });
 const drop = $('drop');
 ['dragenter', 'dragover'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => pick(e.dataTransfer.files[0]));
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0] && !drop.contains(e.target)) pick(e.dataTransfer.files[0]); });
 
-// ---------- decoding: any file the browser can play -> mono samples at 8000/s ----------
+// ---------- decoding: anything the browser can play -> mono samples at 8000/s ----------
 async function decode(f) {
   if (f.size > 400e6) throw new Error('That file is over 400 MB. Trim it, or save just the audio, and try again.');
   const buf = await f.arrayBuffer();
   let ab;
   try { ab = await new OfflineAudioContext(1, 1, FS).decodeAudioData(buf.slice(0)); }
   catch (e1) {
-    try { const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); ab = await ac.decodeAudioData(buf.slice(0)); ac.close && ac.close(); }
+    try { const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC(); ab = await ac.decodeAudioData(buf.slice(0)); if (ac.close) ac.close(); }
     catch (e2) { throw new Error("This browser can't read the sound in that file. Try Chrome, or convert it to .mp4, .m4a or .wav."); }
   }
   const n = ab.length, ch = ab.numberOfChannels, mono = new Float32Array(n);
   for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
   if (ab.sampleRate === FS) return mono;
-  // resample: three moving averages (low-pass near 3.5 kHz), then linear interpolation to 8000/s
-  let x = mono; const w = Math.max(1, Math.round(ab.sampleRate / (2 * 3500)));
+  let x = mono; const w = Math.max(1, Math.round(ab.sampleRate / (2 * 3500)));   // gentle low-pass, then resample
   for (let pass = 0; pass < 3; pass++) {
     const y = new Float32Array(x.length); let s = 0;
     for (let i = 0; i < x.length; i++) { s += x[i]; if (i >= w) s -= x[i - w]; y[i] = s / Math.min(i + 1, w); }
@@ -3234,99 +3350,183 @@ async function decode(f) {
   return out;
 }
 
-// ---------- run ----------
-function stage(t, p) { $('stage').textContent = t; $('pbar').style.width = Math.round(p * 100) + '%'; }
-function fail(m) { $('errmsg').textContent = m; $('err').classList.add('on'); $('prog').classList.remove('on'); busy = false; $('run').disabled = !file; }
+function clearCanvas(cv) { const g = cv.getContext('2d'); g.clearRect(0, 0, cv.width, cv.height); }
+function drawWave() {
+  if (!audio) return;
+  const cv = $('wv'), box = cv.parentElement, W = box.clientWidth, H = box.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  const cols = Math.max(1, Math.floor(W / 3)), per = Math.max(1, Math.floor(audio.length / cols));
+  let peak = 1e-6; const amp = new Float32Array(cols);
+  for (let c = 0; c < cols; c++) { let m = 0; for (let i = c * per, e = Math.min(audio.length, (c + 1) * per); i < e; i += 4) m = Math.max(m, Math.abs(audio[i])); amp[c] = m; peak = Math.max(peak, m); }
+  g.fillStyle = 'rgba(242,162,58,.85)';
+  for (let c = 0; c < cols; c++) { const h = Math.max(1.5, amp[c] / peak * (H - 12)); g.fillRect(c * 3, (H - h) / 2, 2, h); }
+}
+new ResizeObserver(() => drawWave()).observe($('finfo'));
+
+// ---------- the search window ----------
+function applyPreset(p) {
+  preset = p;
+  document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.w === p)));
+  const now = Date.now() / 1000;
+  const lm = file && file.lastModified ? Math.min(file.lastModified / 1000, now) : now;
+  let a, b;
+  if (p === 'last12') { b = now; a = now - 12 * 3600; }
+  else { const h = +p; a = lm - h * 3600; b = Math.min(lm + h * 3600, now); if (b - a > MAX_H * 3600) a = b - MAX_H * 3600; }
+  $('from').value = toInput(a); $('to').value = toInput(b);
+  refresh();
+}
+document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', () => applyPreset(b.dataset.w)));
+['from', 'to'].forEach(id => $(id).addEventListener('input', () => { preset = ''; document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', 'false')); refresh(); }));
+$('station').addEventListener('change', refresh);
+
+function refresh() {
+  const a = fromInput($('from').value), b = fromInput($('to').value), st = $('station').value;
+  let msg = '', ok = !!file && !!audio && !busy;
+  if (!file) { msg = 'Pick a file first.'; ok = false; }
+  else if (!isFinite(a) || !isFinite(b) || b <= a) { msg = 'The window’s "to" has to be after its "from".'; ok = false; }
+  else if (b - a > MAX_H * 3600 + 60) { msg = `That window is ${span(b - a)}. The most we search at once is ${MAX_H} h.`; ok = false; }
+  else if (!st) { msg = 'No station to compare with yet.'; ok = false; }
+  else {
+    const same = day(a) === day(b);
+    msg = `We'll search <b>${day(a)}, ${hm(a)}</b> to <b>${same ? '' : day(b) + ', '}${hm(b)} PKT</b> (${span(b - a)}) in <b>${st}</b>'s log.`;
+    if (audio && audio.length / FS > b - a - 10) { msg = 'The window is shorter than the recording. Widen it.'; ok = false; }
+    if (audio && audio.length / FS < 8) ok = false;
+  }
+  const s = $('summary');
+  if (msg.includes('<b>')) {           // only our own text and station ids from our server; still build it safely
+    s.textContent = ''; msg.split(/(<b>.*?<\/b>)/).forEach(part => { const m = /^<b>(.*)<\/b>$/.exec(part); if (m) { const b2 = document.createElement('b'); b2.textContent = m[1]; s.appendChild(b2); } else s.appendChild(document.createTextNode(part)); });
+  } else s.textContent = msg;
+  $('run').disabled = !ok;
+  $('run').textContent = file && !audio && !$('err').classList.contains('on') ? 'Reading your file…' : 'Find the time';
+}
+
+// ---------- running the match ----------
+function step(id, state) { const li = $(id); li.classList.remove('now', 'done'); if (state) li.classList.add(state); }
+function showErr(m) { $('errmsg').textContent = m; $('err').classList.add('on'); }
+function fail(m) { showErr(m); $('prog').classList.remove('on'); busy = false; refresh(); }
 
 $('run').addEventListener('click', async () => {
-  if (!file || busy) return;
-  const t0 = fromLocalInput($('from').value), t1 = fromLocalInput($('to').value), station = $('station').value;
-  $('err').classList.remove('on'); $('res').classList.remove('on');
-  if (!isFinite(t0) || !isFinite(t1) || t1 <= t0) return fail('Pick a search window: "to" has to be after "from".');
-  if (t1 - t0 > MAX_H * 3600 + 60) return fail(`The search window can be at most ${MAX_H} hours. Narrow it down.`);
-  if (!station) return fail('No station to compare with yet.');
-  busy = true; $('run').disabled = true; $('prog').classList.add('on');
+  if (busy || !audio) return;
+  const t0 = fromInput($('from').value), t1 = fromInput($('to').value), station = $('station').value;
+  busy = true; refresh();
+  $('err').classList.remove('on'); $('res').classList.remove('on'); $('prog').classList.add('on');
+  ['s-read', 's-log', 's-search'].forEach(id => step(id, ''));
+  $('lines').innerHTML = HS.map(h => `<span id="hl${h}">${h * 50} Hz</span>`).join('');
+  $('pbar').style.width = '0';
+  step('s-read', 'done');
+  $('prog').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
   try {
-    stage('Reading the sound in your file (on this device)', .03);
-    const audio = await decode(file);
-    const dur = audio.length / FS;
-    if (dur < 8) throw new Error('That recording is shorter than 8 seconds. GridPrint needs more sound to work with.');
-    stage(`Got ${Math.round(dur)} s of sound. Downloading the ${station} log for that window`, .12);
+    step('s-log', 'now'); $('s-log-t').textContent = `Downloading ${station}'s log for ${span(t1 - t0)}`;
     const r = await fetch(`${base}/api/log?station=${encodeURIComponent(station)}&from=${Math.floor(t0)}&to=${Math.ceil(t1)}`, { credentials: 'same-origin' });
     if (r.status === 401) { location.href = base + '/login'; return; }
-    if (!r.ok) throw new Error('Could not download the station log (' + r.status + ').');
+    if (!r.ok) throw new Error(`Could not download the station log (error ${r.status}).`);
     const csv = await r.text();
-    stage('Searching every possible start time', .2);
+    step('s-log', 'done'); step('s-search', 'now'); $('pbar').style.width = '12%';
+    const copy = audio.slice();                          // keep our copy so the same file can be checked again
     const result = await new Promise((resolve, reject) => {
       const w = new Worker(base + '/static/check-worker.js');
       w.onmessage = e => {
         const m = e.data;
-        if (m.type === 'progress') stage(m.stage === 'log' ? 'Cleaning up the station log' : `Searching every possible start time (hum line ${m.h * 50} Hz)`, .2 + .78 * (m.p || 0));
-        else if (m.type === 'done') { w.terminate(); resolve(m.result); }
+        if (m.type === 'progress') {
+          $('pbar').style.width = Math.round(12 + 86 * (m.p || 0)) + '%';
+          if (m.h) HS.forEach(h => { const el = $('hl' + h); if (el) el.classList.toggle('done', h < m.h); });
+        } else if (m.type === 'done') { w.terminate(); resolve(m.result); }
         else if (m.type === 'error') { w.terminate(); reject(new Error(m.message)); }
       };
       w.onerror = e => { w.terminate(); reject(new Error('The matcher stopped: ' + (e.message || 'unknown error'))); };
-      w.postMessage({ audio, csv, from: t0, to: t1 }, [audio.buffer]);
+      w.postMessage({ audio: copy, csv, from: t0, to: t1 }, [copy.buffer]);
     });
-    stage('Done', 1);
+    HS.forEach(h => { const el = $('hl' + h); if (el) el.classList.add('done'); });
+    step('s-search', 'done'); $('pbar').style.width = '100%';
     show(result);
   } catch (e) { fail(e.message || String(e)); return; }
-  $('prog').classList.remove('on'); busy = false; $('run').disabled = false;
+  setTimeout(() => $('prog').classList.remove('on'), reduceMotion ? 0 : 500);
+  busy = false; refresh();
 });
 
-// ---------- result ----------
+// ---------- the result ----------
 function show(r) {
-  const chip = $('chip'), v = r.verdict;
-  chip.className = 'chip ' + (v === 'MATCH' ? 'm' : v === 'POSSIBLE' ? 'p' : 'n');
-  chip.textContent = v === 'MATCH' ? 'MATCH' : v === 'POSSIBLE' ? 'POSSIBLE, CHECK BY HAND' : 'NO MATCH';
+  lastR = r;
+  const v = r.verdict, cls = v === 'MATCH' ? 'm' : v === 'POSSIBLE' ? 'p' : 'n';
+  const res = $('res'); res.classList.remove('m', 'p', 'n'); res.classList.add(cls);
+  $('chip').textContent = v === 'MATCH' ? 'Match' : v === 'POSSIBLE' ? 'Possible, check by hand' : 'No match';
   const when = $('when'); when.textContent = '';
-  if (v === 'NO MATCH') {
-    when.append('Can’t tell');
-  } else {
-    when.append(fmtTime(r.start, true) + ' PKT');
-    const sm = document.createElement('small'); sm.textContent = `${fmtDay(r.start)}: when the recording started`; when.appendChild(sm);
-  }
+  if (v === 'NO MATCH') when.append('Can’t tell');
+  else { when.append(hms(r.start, true) + ' PKT'); const sm = document.createElement('small'); sm.textContent = `${day(r.start)}: when the recording started`; when.appendChild(sm); }
   const lm = file && file.lastModified ? file.lastModified / 1000 : null;
   let say;
-  if (v === 'MATCH') say = `The hum in this recording follows the grid at one moment only. It started at ${fmtTime(r.start)} PKT on ${fmtDay(r.start)}, give or take about a second, and ${r.agree.length} separate hum lines (${r.agree.join(', ')} Hz) agree on it.`;
-  else if (v === 'POSSIBLE') say = `The best guess is ${fmtTime(r.start)} PKT on ${fmtDay(r.start)}, but it doesn’t stand out enough to be sure${r.agree.length < 2 ? ' (only one hum line points there)' : ''}. Compare it by hand in the explorer, or try a different window.`;
-  else say = 'No grid hum in this recording matched anything in the window. That doesn’t mean it’s fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.';
-  if (v !== 'NO MATCH' && lm) { const d = Math.abs(lm - (r.start + r.duration)); if (d > 120) { const away = d < 7200 ? Math.round(d / 60) + ' minutes' : d < 172800 ? Math.round(d / 3600) + ' hours' : Math.round(d / 86400) + ' days'; say += ` The file’s own date is ${away} away from that, which is normal for copied or forwarded files.`; } }
+  if (v === 'MATCH') say = `The hum in this recording fits the grid at one moment only. It started at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second, and ${r.agree.length} separate hum lines agree on it.`;
+  else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but it doesn’t stand out enough to be sure${r.agree.length < 2 ? ': only one hum line points there' : ''}. Compare it by hand in the explorer, or try a different window.`;
+  else say = 'No grid hum in this recording fit anything in the window. That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.';
+  if (v !== 'NO MATCH' && lm) {
+    const d = Math.abs(lm - (r.start + r.duration));
+    if (d > 120) { const away = d < 7200 ? Math.round(d / 60) + ' minutes' : d < 172800 ? Math.round(d / 3600) + ' hours' : Math.round(d / 86400) + ' days'; say += ` The file’s own date is ${away} away from that, which is normal for copied or forwarded files.`; }
+  }
   $('say').textContent = say;
+  $('agree').innerHTML = HS.map(h => `<span class="${r.agree.includes(h * 50) ? 'on' : ''}">${h * 50} Hz</span>`).join('');
   $('st1').textContent = r.strength.toFixed(1);
-  $('st2').textContent = isFinite(r.margin) ? r.margin.toFixed(2) + 'x' : 'n/a';
+  $('st2').textContent = isFinite(r.margin) && r.margin < 100 ? r.margin.toFixed(2) + 'x' : 'n/a';
   $('st3').textContent = String(r.agree.length);
   $('st4').textContent = Math.round(r.lock * 100) + '%';
-  $('res').classList.add('on');
-  drawCurve(r);
+  res.classList.add('on');
+  drawCurve();
   const lock = $('lock'); lock.textContent = '';
   const mx = Math.max(0.05, ...r.trace);
-  r.trace.forEach((x, i) => { const b = document.createElement('i'); b.style.height = Math.max(3, x / mx * 100) + '%'; b.title = `${i * r.traceStep}-${(i + 1) * r.traceStep} s: ${Math.round(x * 100)}%`; lock.appendChild(b); });
-  $('lockcap').textContent = `How much of the hum follows the grid, every ${r.traceStep} s through the recording. A stretch that drops to nothing in the middle can mean the hum was drowned out there, or the clip was edited.`;
-  $('res').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  r.trace.forEach((x, i) => { const b = document.createElement('i'); b.style.height = Math.max(4, x / mx * 100) + '%'; b.title = `${mmss(i * r.traceStep)} to ${mmss((i + 1) * r.traceStep)}: ${Math.round(x * 100)}%`; lock.appendChild(b); });
+  $('lockcap').textContent = `How much of the hum follows the grid, every ${r.traceStep} s through the recording. A stretch that drops to nothing can mean the hum was drowned out there, or the clip was edited.`;
+  res.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
 }
 
-let lastR = null;
-function drawCurve(r) {
-  lastR = r;
+function drawCurve() {
+  const r = lastR; if (!r || !$('res').classList.contains('on')) return;
   const fig = $('fig'), cv = $('cv'), W = fig.clientWidth, H = fig.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const c = r.curve, n = c.length, top = Math.max(10, ...c) * 1.08, L = 34, B = 22;
-  const span = r.logSeconds, X = i => L + (i * r.curveSeconds / n) / Math.max(1, span) * (W - L - 8), Y = z => H - B - Math.max(0, z) / top * (H - B - 8);
-  g.font = '11px IBM Plex Sans, sans-serif'; g.fillStyle = '#8494B2'; g.strokeStyle = 'rgba(132,148,178,.18)'; g.lineWidth = 1;
-  [0, 8].forEach(z => { const y = Y(z); g.beginPath(); g.moveTo(L, y); g.lineTo(W - 8, y); g.stroke(); g.fillText(String(z), 8, y + 4); });
-  g.setLineDash([4, 4]); g.strokeStyle = 'rgba(61,214,140,.5)'; g.beginPath(); g.moveTo(L, Y(8)); g.lineTo(W - 8, Y(8)); g.stroke(); g.setLineDash([]);
+  const c = r.curve, n = c.length, top = Math.max(10, ...c) * 1.1, L = 30, R = 10, B = 22, sp = Math.max(1, r.logSeconds);
+  const X = t => L + t / sp * (W - L - R), Y = z => H - B - Math.max(0, z) / top * (H - B - 10);
+  const col = getComputedStyle($('res')).getPropertyValue('--rc').trim() || '#F2A23A';
+  g.font = '11px "IBM Plex Sans", sans-serif'; g.fillStyle = '#8494B2'; g.strokeStyle = 'rgba(132,148,178,.16)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(W - R, Y(0)); g.stroke();
+  g.setLineDash([4, 4]); g.strokeStyle = 'rgba(61,214,140,.55)'; g.beginPath(); g.moveTo(L, Y(8)); g.lineTo(W - R, Y(8)); g.stroke(); g.setLineDash([]);
+  g.fillText('8', 10, Y(8) + 4); g.fillText('0', 10, Y(0) + 4);
   const ticks = W < 520 ? 3 : 6;
-  for (let i = 0; i <= ticks; i++) { const u = r.logStart + span * i / ticks, x = L + i / ticks * (W - L - 8); const p = pktParts(u); g.fillText(`${pad(p.h)}:${pad(p.mi)}`, Math.min(W - 40, Math.max(L, x - 14)), H - 6); }
+  for (let i = 0; i <= ticks; i++) { const t = sp * i / ticks, x = X(t); g.fillText(hm(r.logStart + t), Math.min(W - R - 30, Math.max(L, x - 14)), H - 6); }
+  // area under the curve, then the line
+  const grad = g.createLinearGradient(0, 10, 0, H - B); grad.addColorStop(0, 'rgba(242,162,58,.35)'); grad.addColorStop(1, 'rgba(242,162,58,0)');
+  g.beginPath(); g.moveTo(X(0), Y(0));
+  c.forEach((z, i) => g.lineTo(X(i * r.curveSeconds / n), Y(z)));
+  g.lineTo(X((n - 1) * r.curveSeconds / n), Y(0)); g.closePath(); g.fillStyle = grad; g.fill();
   g.strokeStyle = '#F2A23A'; g.lineWidth = 1.4; g.beginPath();
-  c.forEach((z, i) => { const x = X(i), y = Y(z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
+  c.forEach((z, i) => { const x = X(i * r.curveSeconds / n), y = Y(z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
   if (r.verdict !== 'NO MATCH') {
-    const bx = L + (r.start - r.logStart) / Math.max(1, span) * (W - L - 8);
-    g.fillStyle = r.verdict === 'MATCH' ? '#3DD68C' : '#F2A23A'; g.beginPath(); g.arc(bx, Y(r.strength), 5, 0, 7); g.fill();
+    const bx = X(r.start - r.logStart), by = Y(r.strength);
+    g.fillStyle = col; g.beginPath(); g.arc(bx, by, 5.5, 0, 7); g.fill();
+    g.strokeStyle = col; g.globalAlpha = .4; g.beginPath(); g.arc(bx, by, 10, 0, 7); g.stroke(); g.globalAlpha = 1;
+    const label = hms(r.start), tw = g.measureText(label).width;
+    g.fillStyle = '#F4F1EA'; g.fillText(label, Math.min(W - R - tw, Math.max(L, bx - tw / 2)), Math.max(12, by - 14));
   }
 }
-new ResizeObserver(() => { if (lastR && $('res').classList.contains('on')) drawCurve(lastR); }).observe($('fig'));
+new ResizeObserver(() => drawCurve()).observe($('fig'));
+
+// ---------- copy and reset ----------
+$('copy').addEventListener('click', async () => {
+  const r = lastR; if (!r) return;
+  const t = r.verdict === 'NO MATCH'
+    ? `GridPrint: no match for "${file ? file.name : 'recording'}" in ${$('station').value}'s log (${$('summary').textContent})`
+    : `GridPrint: "${file ? file.name : 'recording'}" started at ${hms(r.start, true)} PKT on ${day(r.start)} (${r.verdict}, strength ${r.strength.toFixed(1)}, ${r.agree.length} hum lines agree, station ${$('station').value})`;
+  try { await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; }
+  catch (e) { $('copy').textContent = 'Copy blocked'; }
+  setTimeout(() => { $('copy').textContent = 'Copy result'; }, 1600);
+});
+$('again').addEventListener('click', () => {
+  if (busy) return;
+  file = null; audio = null; lastR = null; decoding = null;
+  $('file').value = ''; $('finfo').classList.remove('on'); $('drop').hidden = false;
+  $('res').classList.remove('on'); $('err').classList.remove('on'); $('c2').classList.add('dim');
+  refresh(); window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+});
+refresh();
 })();
 '''
 CHECK_WORKER = r'''// GridPrint recording check: the matcher, run in a Web Worker so the page stays responsive.
