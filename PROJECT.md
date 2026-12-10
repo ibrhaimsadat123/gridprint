@@ -294,6 +294,7 @@ Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with h
 
 One line per important change, newest first: date, who, what.
 
+- 2026-12-10, Ibrahim: `match.py` verdict is now the chance of a coincidence ("1 in N", look-elsewhere corrected): MATCH better than 1 in 1,000, LIKELY 1 in 100 to 1,000, POSSIBLE 1 in 20 to 100. Replaces the hand-set thresholds and line weighting (and supersedes the two-lines rule in PR #1). 63-case test: no false MATCH/LIKELY, a1 full match better than 1 in a billion. `check-worker.js` must follow. Branch `ibrahim/odds-verdict`.
 - 2026-12-10, Ibrahim: added `CLAUDE.md` and sections 15 to 16 for working with Abdullah.
 - 2026-12-10, Ibrahim: added `analysis/match.py` (predicts the hum from the station log for every start time; real iPhone video a1 matched to within 0.6 s). Masks UPS-inverter stretches and timestamp bursts in the log.
 - 2026-12-08, Ibrahim: shipped the PCB design to Hack Club Fabricate (project 2069, under review).

@@ -44,7 +44,9 @@ log gives its start time.
   start time and checks the recording against it (like a GPS receiver looking for a known
   code). On a real 50-minute iPhone video it matched to within 0.6 s; 10 of 12 two-minute
   pieces of it matched too. Faint-hum clips (IMG_0208, IMG_0398) put the right time on top
-  but are not confident yet. Known next fix: only count hum lines that agree on the same time.
+  but are not confident yet. The verdict is the chance of a coincidence ("1 in N" across the whole
+  search): MATCH better than 1 in 1,000, LIKELY 1 in 100 to 1,000, POSSIBLE 1 in 20 to 100.
+  Next: 20 to 30 varied real clips to check these odds beyond the a1 recording.
 - **Known limits:** many recordings carry no hum at all (for example a laptop on battery in a
   quiet room). "No hum" means "can't tell", never "fake".
 - **Open station issue:** isb-01's transformer is on a UPS socket, so during power cuts it
