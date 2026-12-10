@@ -2,13 +2,13 @@
 
 This file is the single source of context for GridPrint. A new Claude session (or any developer) should read it once and be able to continue without the earlier chat history. It covers what the project is, what exists, how every part works, what went wrong and how it was fixed, how to test and deploy, and what comes next.
 
-Last updated: 6 Dec 2026, about 02:00 PKT (end of the firmware v2 / remote update / voltage session).
+Last updated: 10 Dec 2026 (added match.py, and sections 15 to 16 for working with Abdullah). Older sections still describe the 6 Dec state unless they say otherwise.
 
 ---
 
 ## 0. Quick start for a new session
 
-1. Read this whole file. The code is at https://github.com/ibrhaimsadat123/gridprint (branch `master`).
+1. Read this whole file and `CLAUDE.md`. The code is at https://github.com/ibrhaimsadat123/gridprint (branch `master`). Two people work on it now: see **section 15** for the rules and **section 16** for the changelog.
 2. Ibrahim's rules: casual and direct; wants depth and original ideas; **no em-dashes in documents**; he is still new to git and tooling, so explain commands step by step; **commit or push only when he asks**; never print or commit secrets.
 3. The most recent work in progress is **section 13: the Fabricate PCB**. The open to-dos for the live station are in **section 12**.
 4. Things that are deliberately **not** in GitHub (and must not be pasted into chat): `secrets.h` (Wi-Fi, station token, setup PIN; it lives only on Ibrahim's laptop), the PythonAnywhere WSGI header (token, password hashes), site passwords, the Gemini key.
@@ -51,7 +51,8 @@ Every grid runs at a nominal 50 Hz (Pakistan) but the real frequency wanders by 
 ```
 README.md                        public README with dev journal and screenshots
 PROJECT.md                       this file
-analysis/ (gridprint_core.py, hum_test.py, compare.py, extract.py)   audio-side DSP (Phase 0)
+CLAUDE.md                        short rules and orientation for any Claude session (Ibrahim's or Abdullah's)
+analysis/ (gridprint_core.py, match.py, hum_test.py, compare.py, extract.py)   audio side; match.py finds when a recording was made
 gridprint_station_esp32/         CURRENT station firmware (ESP32)
   gridprint_station_esp32.ino    firmware 2.2.1 (~1,000 lines)
   partitions.csv                 flash layout: two 1.5 MB program slots + 960 KB offline storage
@@ -260,3 +261,39 @@ Rebuild after editing page sources: `python3 tools/build_server.py` (the committ
 ## 14. Prompt for a new Claude session
 
 > I'm Ibrahim Sadat. Read PROJECT.md in https://github.com/ibrhaimsadat123/gridprint first (or the copy I paste below); it has the full context of my GridPrint project. Keep my rules: no em-dashes in documents, never expose secrets, explain commands step by step, commit and push only when I ask. Let's continue with: <next task, e.g. "the Fabricate PCB schematic" or "GPS on isb-01">.
+
+---
+
+## 15. Working together (Ibrahim + Abdullah, from 10 Dec 2026)
+
+Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with his own Claude. Claude sessions don't share memory, so **this file and `CLAUDE.md` are the shared memory**. Every session, for either of us, reads both first and keeps them true.
+
+**Who owns what** (the other person asks before changing it):
+
+| Area | Owner |
+|---|---|
+| `case/`, mechanical | Abdullah |
+| `gridprint_station_esp32/` and other firmware, `server/`, `analysis/`, `tools/` | Ibrahim |
+| `hardware/` (KiCad, STEP), `BOM.csv`, `JOURNAL.md` (Fabricate) | Ibrahim |
+| `PROJECT.md`, `CLAUDE.md`, `README.md` | both |
+
+**Git:** `git pull` before starting. Work on a branch named `<name>/<topic>` (for example `abdullah/case-v2`). Never push straight to `master`; open a pull request and the other person looks at it before merging.
+
+**Fabricate freeze:** until the design review of project 2069 is finished, nobody edits `BOM.csv`, `hardware/`, `case/` or `JOURNAL.md`. `BOM.csv` must keep matching the Fabricate BOM exactly.
+
+**Live systems, one person at a time and announced first:**
+- firmware roll-outs to stations (a bad one can take a station offline);
+- server deploys to PythonAnywhere (back up the WSGI file first, section 7);
+- station isb-01 itself (nobody unplugs, moves or re-sockets it without telling the other).
+
+**Accounts and secrets:** each of us has our own explorer account; passwords are never shared. Secrets (section 0, point 4) are handed over in person, never through Claude, chat or commits.
+
+**Credit:** if Abdullah's work goes into the Fabricate project, it is said in the journal.
+
+## 16. Changelog
+
+One line per important change, newest first: date, who, what.
+
+- 2026-12-10, Ibrahim: added `CLAUDE.md` and sections 15 to 16 for working with Abdullah.
+- 2026-12-10, Ibrahim: added `analysis/match.py` (predicts the hum from the station log for every start time; real iPhone video a1 matched to within 0.6 s). Masks UPS-inverter stretches and timestamp bursts in the log.
+- 2026-12-08, Ibrahim: shipped the PCB design to Hack Club Fabricate (project 2069, under review).
