@@ -295,7 +295,9 @@ Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with h
 One line per important change, newest first: date, who, what.
 
 - 2026-12-10, Abdullah (approved by Ibrahim): `match.py` now needs 2+ agreeing hum lines for a MATCH (Karachi vs the 28 Nov log was a false MATCH; now POSSIBLE). Re-check the iPhone a1 pieces with it.
-- 2026-12-10, Abdullah: recording check page `/check` (browser-only JS port of `match.py`, same two-line rule), new `/api/log` for signed-in users (max 12 h), CSP `worker-src 'self'`; PR #1, not deployed.
+- 2026-12-10, Abdullah: recording check page `/check` (browser-only JS port of `match.py`, same two-line rule), new `/api/log` for signed-in users (max 12 h), CSP `worker-src 'self'`; PR #1, deployed before merge (see below).
+- 2026-12-10, Abdullah: deployed recording check (/check, PR #1 at 945790f) to PythonAnywhere before merge; this also put earlier `master` server changes live. WSGI backup ~/wsgi_backup_2026-12-10_before_check.py
+- 2026-12-10, Abdullah: /check fix: a typed window is no longer overwritten when a file is picked; warns that file dates are often wrong (downloaded, copied, WhatsApp); refuses windows before 27 Nov 2026 (log start). Not deployed yet.
 - 2026-12-10, Ibrahim: added `CLAUDE.md` and sections 15 to 16 for working with Abdullah.
 - 2026-12-10, Ibrahim: added `analysis/match.py` (predicts the hum from the station log for every start time; real iPhone video a1 matched to within 0.6 s). Masks UPS-inverter stretches and timestamp bursts in the log.
 - 2026-12-08, Ibrahim: shipped the PCB design to Hack Club Fabricate (project 2069, under review).
