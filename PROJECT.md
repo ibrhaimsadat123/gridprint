@@ -294,6 +294,7 @@ Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with h
 
 One line per important change, newest first: date, who, what.
 
+- 2026-12-10, Ibrahim: accounts. Anyone can sign up at `/register`; the account waits until an admin approves it (explorer > Admin > Accounts: approve, reject, disable, make admin, delete). Everyone can change their own password (Account button). Registered accounts live in `AUTH_DIR/users.json`; built-in ones in the WSGI file still work and can't be changed from the site. Branch `ibrahim/accounts`, not deployed.
 - 2026-12-10, Ibrahim: added `CLAUDE.md` and sections 15 to 16 for working with Abdullah.
 - 2026-12-10, Ibrahim: added `analysis/match.py` (predicts the hum from the station log for every start time; real iPhone video a1 matched to within 0.6 s). Masks UPS-inverter stretches and timestamp bursts in the log.
 - 2026-12-08, Ibrahim: shipped the PCB design to Hack Club Fabricate (project 2069, under review).

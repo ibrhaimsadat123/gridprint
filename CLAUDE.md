@@ -45,6 +45,8 @@ log gives its start time.
   code). On a real 50-minute iPhone video it matched to within 0.6 s; 10 of 12 two-minute
   pieces of it matched too. Faint-hum clips (IMG_0208, IMG_0398) put the right time on top
   but are not confident yet. Known next fix: only count hum lines that agree on the same time.
+- **Accounts:** people sign up at `/register` and wait for an admin to approve them in the explorer
+  (Admin > Accounts). Built-in accounts in the WSGI file can't be changed from the site.
 - **Known limits:** many recordings carry no hum at all (for example a laptop on battery in a
   quiet room). "No hum" means "can't tell", never "fake".
 - **Open station issue:** isb-01's transformer is on a UPS socket, so during power cuts it

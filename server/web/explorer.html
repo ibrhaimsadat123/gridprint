@@ -157,6 +157,7 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
  <div class="who"><span id="me" class="sub"></span><span id="role" class="badge"></span>
   <a class="adminonly sub" href="__PREFIX__/phone" style="align-self:center;margin-right:4px">Phone link</a>
   <button id="adminBtn" class="adminonly ghost">Admin</button>
+  <button id="acctBtn" class="ghost">Account</button>
   <form method="post" action="__PREFIX__/logout" style="margin:0" data-go><button class="ghost" type="submit">Sign out</button></form></div>
 </header>
 <main>
@@ -233,6 +234,10 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
 <div id="scrim"></div>
 <aside id="reportCard" data-lenis-prevent aria-label="AI report"><div class="phead"><div class="lbl">AI report · Gemini</div><div style="display:flex;gap:8px"><button id="copyRep">Copy</button><button class="x" id="repClose" aria-label="Close report">×</button></div></div><div id="report"></div></aside>
 <dialog id="adminDlg" data-lenis-prevent><div class="phead"><div class="lbl">Admin</div><button id="closeAdmin">Close</button></div>
+ <div class="lbl" style="margin:10px 0 6px">Accounts</div>
+ <div class="sub" style="margin-bottom:6px">People sign up at /register and wait here until you approve them. Built-in accounts come from the WSGI file.</div>
+ <table><thead><tr><th>User</th><th>Status</th><th>Role</th><th>Signed up</th><th>Why</th><th></th></tr></thead><tbody id="acctRows"></tbody></table>
+ <div id="acctMsg" class="sub" style="margin-top:6px"></div>
  <div class="lbl" style="margin:10px 0 6px">Gemini (AI reports)</div>
  <div class="bar" style="display:flex;gap:8px;flex-wrap:wrap"><input id="gKey" type="password" placeholder="Paste Gemini API key" style="flex:1;min-width:220px" autocomplete="off">
   <input id="gModel" type="text" placeholder="model" style="width:200px"><button id="saveKey" class="pri">Save</button></div>
@@ -247,6 +252,18 @@ dialog::backdrop{background:rgba(5,9,18,.6);backdrop-filter:blur(3px)}
  <div class="lbl" style="margin:18px 0 6px">Signed-in devices</div>
  <table><thead><tr><th>User</th><th>Since</th><th>Until</th><th>Device</th><th></th></tr></thead><tbody id="sessRows"></tbody></table>
  <div style="margin-top:12px"><button id="revokeAll">Sign out every device</button></div>
+</dialog>
+<dialog id="acctDlg" data-lenis-prevent style="max-width:460px"><div class="phead"><div class="lbl">Your account</div><button id="closeAcct">Close</button></div>
+ <p id="acctInfo" class="sub"></p>
+ <p id="pwBuiltin" class="sub" hidden>This is a built-in account. Its password is set in the server's WSGI file.</p>
+ <form id="pwForm" style="display:grid;gap:8px;margin-top:8px">
+  <div class="lbl">Change password</div>
+  <input id="pwCur" type="password" placeholder="Current password" autocomplete="current-password" required maxlength="256">
+  <input id="pwNew" type="password" placeholder="New password (10+ characters)" autocomplete="new-password" required minlength="10" maxlength="256">
+  <input id="pwNew2" type="password" placeholder="New password again" autocomplete="new-password" required minlength="10" maxlength="256">
+  <button class="pri" type="submit">Change password</button>
+  <div id="pwMsg" class="sub"></div>
+ </form>
 </dialog>
 <script src="__UPLOT_CDN__uPlot.iife.min.js" integrity="__UPLOT_JS_SRI__" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.1/dist/gsap.min.js" integrity="sha384-3vCAhD+a3BOliP3QqjQINn6ZWiZxoqu0WFxX5ZQZgqekDZuSb1mJBrrLMmu94H8f" crossorigin="anonymous"></script>
