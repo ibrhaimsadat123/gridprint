@@ -52,7 +52,9 @@ log gives its start time.
   two in step: a change to the matching in one belongs in the other, and `tools/parity_test.py`
   must still pass. Both use the "1 in N" verdict, which needs 24 stretches of 5 minutes besides the
   answer (`MIN_STRETCHES`, about 2 h of usable log); with less it says NO VERDICT, because short logs
-  gave false MATCHes on wrong days. `/check` asks for the recording's length plus 2 h 15 min.
+  gave false MATCHes on wrong days. `/check` asks for the recording's length plus about 2 h 10 min.
+  MP4/MOV files are read with `server/web/movaudio.js` (AAC frames only) and WebCodecs; other formats
+  with `decodeAudioData` (400 MB limit). `node tools/resampler_test.js` checks the streaming resampler.
 - **Accounts:** people sign up at `/register` and wait for an admin to approve them in the explorer
   (Admin > Accounts). Built-in accounts in the WSGI file can't be changed from the site.
 - **Open handoff for Abdullah's Claude:** `docs/handoff/2026-12-10-mov-audio-and-ai.md` (port the

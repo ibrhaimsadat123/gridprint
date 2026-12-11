@@ -3488,7 +3488,157 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
 <script src="__PREFIX__/static/check.js" defer></script>
 </body></html>
 '''
-CHECK_JS = r'''// GridPrint recording check: page logic. Reads the file in the browser as soon as it is picked, downloads the
+CHECK_JS = r'''// movaudio.js (served copy of docs/handoff/movaudio.js, tested on real iPhone files by Ibrahim's Claude).
+// Same code, with the ES exports turned into one global, MovAudio, so /check can load it as a plain script.
+// tools/build_server.py puts it in front of check.js.
+const MovAudio = (() => {
+// movaudio.js: find the AAC sound track in an MP4 / QuickTime .MOV file and list where its encoded
+// frames are, without reading the video. Works with iPhone .MOV (QuickTime sound description v1,
+// esds inside a 'wave' box, extra spatial-audio 'apac' track and metadata tracks are skipped).
+// read(offset, length) -> Promise<Uint8Array> lets it run on a browser File (File.slice) or in Node.
+const CONTAINERS = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'udta', 'wave']);
+
+async function readBoxes(read, start, end, depth) {
+  const out = [];
+  let p = start;
+  while (p + 8 <= end) {
+    const h = await read(p, 16);
+    const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
+    let size = dv.getUint32(0), hdr = 8;
+    const type = String.fromCharCode(h[4], h[5], h[6], h[7]);
+    if (size === 1) { size = Number(dv.getBigUint64(8)); hdr = 16; }
+    else if (size === 0) size = end - p;
+    if (size < hdr || p + size > end) break;
+    out.push({ type, start: p, hdr, size, end: p + size });
+    p += size;
+  }
+  return out;
+}
+
+async function child(read, box, type) {
+  const kids = await readBoxes(read, box.start + box.hdr, box.end);
+  return kids.find(k => k.type === type);
+}
+
+async function body(read, box) { return read(box.start + box.hdr, box.size - box.hdr); }
+
+function u32(b, o) { return ((b[o] << 24) >>> 0) + (b[o + 1] << 16) + (b[o + 2] << 8) + b[o + 3]; }
+function u64(b, o) { return u32(b, o) * 4294967296 + u32(b, o + 4); }
+
+// MPEG-4 descriptor walk inside esds: return the DecoderSpecificInfo bytes (AudioSpecificConfig)
+function ascFromEsds(b) {
+  let p = 4;                                           // version + flags
+  const len = () => { let n = 0, c; do { c = b[p++]; n = (n << 7) | (c & 0x7f); } while (c & 0x80); return n; };
+  while (p < b.length) {
+    const tag = b[p++], n = len(), s = p;
+    if (tag === 0x03) { p += 2; const f = b[p++]; if (f & 0x80) p += 2; if (f & 0x40) p += 1 + b[p]; if (f & 0x20) p += 2; continue; }
+    if (tag === 0x04) { p += 13; continue; }
+    if (tag === 0x05) return b.slice(s, s + n);
+    p = s + n;
+  }
+  return null;
+}
+
+async function findEsds(read, from, to) {
+  // scan for an 'esds' box anywhere in [from, to) (it may sit directly in mp4a or inside 'wave')
+  const bytes = await read(from, to - from);
+  for (let i = 4; i + 4 <= bytes.length; i++) {
+    if (bytes[i] === 0x65 && bytes[i + 1] === 0x73 && bytes[i + 2] === 0x64 && bytes[i + 3] === 0x73) {  // 'esds'
+      const size = u32(bytes, i - 4);
+      if (size >= 12 && i - 4 + size <= bytes.length) return bytes.slice(i + 4, i - 4 + size);
+    }
+  }
+  return null;
+}
+
+async function findAacTrack(read, fileSize) {
+  const top = await readBoxes(read, 0, fileSize);
+  const moov = top.find(b => b.type === 'moov');
+  if (!moov) throw new Error('No moov box: not an MP4/MOV file, or the file is cut off.');
+  const traks = (await readBoxes(read, moov.start + moov.hdr, moov.end)).filter(b => b.type === 'trak');
+  const found = [];
+  for (const trak of traks) {
+    const mdia = await child(read, trak, 'mdia'); if (!mdia) continue;
+    const hdlr = await child(read, mdia, 'hdlr'); if (!hdlr) continue;
+    const hb = await body(read, hdlr);
+    const handler = String.fromCharCode(hb[8], hb[9], hb[10], hb[11]);
+    if (handler !== 'soun') continue;
+    const mdhd = await body(read, await child(read, mdia, 'mdhd'));
+    // edit list: media_time = encoder priming to drop (iPhone: 2112 samples), so time 0 matches the video
+    let skipTicks = 0;
+    const edts = await child(read, trak, 'edts');
+    if (edts) { const elst = await child(read, edts, 'elst');
+      if (elst) { const e = await body(read, elst); const v = e[0], n = u32(e, 4);
+        for (let i = 0; i < n; i++) { const mt = v === 1 ? u64(e, 8 + 20 * i + 8) : u32(e, 8 + 12 * i + 4);
+          if (mt !== 0xFFFFFFFF && !(v === 1 && mt >= 2 ** 63)) { skipTicks = mt; break; } } } }
+    const timescale = mdhd[0] === 1 ? u32(mdhd, 20) : u32(mdhd, 12);
+    const minf = await child(read, mdia, 'minf'), stbl = await child(read, minf, 'stbl');
+    const stsdBox = await child(read, stbl, 'stsd');
+    const stsd = await body(read, stsdBox);
+    const fmt = String.fromCharCode(stsd[12], stsd[13], stsd[14], stsd[15]);
+    found.push(fmt);
+    if (fmt !== 'mp4a') continue;                      // skip 'apac' (Apple spatial audio) and others
+    const entryStart = stsdBox.start + stsdBox.hdr + 8, entrySize = u32(stsd, 8);
+    const ver = (stsd[8 + 16] << 8) | stsd[8 + 17];  // QuickTime sound description version
+    const channels = (stsd[8 + 24] << 8) | stsd[8 + 25];
+    const skip = ver === 1 ? 36 + 16 : ver === 2 ? 36 + 36 : 36;
+    const esds = await findEsds(read, entryStart + skip, entryStart + entrySize);
+    if (!esds) throw new Error('AAC track without esds (unsupported file).');
+    const asc = ascFromEsds(esds);
+    // sample table
+    const get = async t => { const b = await child(read, stbl, t); return b ? body(read, b) : null; };
+    const stsz = await get('stsz'), stsc = await get('stsc'), stco = await get('stco'), co64 = await get('co64');
+    const fixed = u32(stsz, 4), count = u32(stsz, 8);
+    const sizes = new Uint32Array(count);
+    for (let i = 0; i < count; i++) sizes[i] = fixed || u32(stsz, 12 + 4 * i);
+    const chunkOff = [];
+    if (stco) { const n = u32(stco, 4); for (let i = 0; i < n; i++) chunkOff.push(u32(stco, 8 + 4 * i)); }
+    else { const n = u32(co64, 4); for (let i = 0; i < n; i++) chunkOff.push(u64(co64, 8 + 8 * i)); }
+    const runs = []; { const n = u32(stsc, 4); for (let i = 0; i < n; i++) runs.push([u32(stsc, 8 + 12 * i), u32(stsc, 12 + 12 * i)]); }
+    const offsets = new Float64Array(count);
+    let s = 0;
+    for (let r = 0; r < runs.length; r++) {
+      const first = runs[r][0] - 1, last = r + 1 < runs.length ? runs[r + 1][0] - 1 : chunkOff.length, per = runs[r][1];
+      for (let c = first; c < last && s < count; c++) {
+        let o = chunkOff[c];
+        for (let k = 0; k < per && s < count; k++) { offsets[s] = o; o += sizes[s]; s++; }
+      }
+    }
+    // AudioSpecificConfig: object type, sample rate index, channels
+    const srs = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+    const objectType = asc[0] >> 3, sri = ((asc[0] & 7) << 1) | (asc[1] >> 7), ascCh = (asc[1] >> 3) & 15;
+    return { codec: 'mp4a.40.' + objectType, asc, sampleRate: srs[sri] || timescale, channels: ascCh || channels,
+             timescale, count, sizes, offsets, objectType, sri, tracksSeen: found,
+             skipSeconds: skipTicks / timescale };
+  }
+  throw new Error(found.length ? `No AAC sound track (found: ${found.join(', ')}).` : 'No sound track in this file.');
+}
+
+// ADTS header for one AAC frame (used for the decodeAudioData fallback and for testing)
+function adts(t, len) {
+  const L = len + 7, ch = t.channels;
+  return Uint8Array.of(0xFF, 0xF1, ((t.objectType - 1) << 6) | (t.sri << 2) | (ch >> 2), ((ch & 3) << 6) | (L >> 11), (L >> 3) & 0xFF, ((L & 7) << 5) | 0x1F, 0xFC);
+}
+
+// Read every AAC frame in order, coalescing neighbouring frames into one read (iPhone files store
+// the audio in chunks between video chunks, so this is a few hundred reads instead of 100k+).
+async function* frames(read, t, maxRead = 4 << 20) {
+  let i = 0;
+  while (i < t.count) {
+    let j = i, end = t.offsets[i] + t.sizes[i];
+    while (j + 1 < t.count && t.offsets[j + 1] === end && end - t.offsets[i] + t.sizes[j + 1] <= maxRead) { j++; end += t.sizes[j]; }
+    const buf = await read(t.offsets[i], end - t.offsets[i]);
+    let p = 0;
+    for (let k = i; k <= j; k++) { yield buf.subarray(p, p + t.sizes[k]); p += t.sizes[k]; }
+    i = j + 1;
+  }
+}
+
+return { findAacTrack, adts, frames };
+})();
+if (typeof module !== 'undefined') module.exports = MovAudio;
+
+// GridPrint recording check: page logic. Reads the file in the browser as soon as it is picked, downloads the
 // station log for the chosen window from /api/log, and hands both to check-worker.js (a port of analysis/match.py).
 // The file itself is never uploaded.
 'use strict';
@@ -3496,8 +3646,9 @@ CHECK_JS = r'''// GridPrint recording check: page logic. Reads the file in the b
 const $ = id => document.getElementById(id);
 const base = location.pathname.replace(/\/check\/?$/, '').replace(/\/$/, '');
 const PKT = 5 * 3600, FS = 8000, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
-// match.py needs 24 stretches of 5 min besides the answer for a verdict: 2 h 15 min of log on top of the recording
-const EXTRA_S = 2 * 3600 + 15 * 60;
+// match.py needs 24 stretches of 5 min for a verdict, and the 2 next to the answer don't count: 26 x 5 min = 2 h 10 min
+// of log on top of the recording (a 50 min a1 video needs about 3 h 5 min; 28 Nov 05:51 to 09:00 is enough)
+const EXTRA_S = 26 * 300;
 const LOG_START = Date.UTC(2026, 10, 26, 19) / 1000;   // 27 Nov 2026 00:00 PKT, the first day in isb-01's log
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad = n => String(n).padStart(2, '0');
@@ -3509,7 +3660,7 @@ const day = u => { const p = parts(u); return `${p.d} ${MON[p.mo - 1]} ${p.y}`; 
 const hm = u => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}`; };
 const hms = (u, tenths) => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}${tenths ? '.' + Math.floor(p.ms / 100) : ''}`; };
 const size = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
-const mmss = s => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
+const mmss = s => { const r = Math.round(s); return `${Math.floor(r / 60)}:${pad(r % 60)}`; };
 const span = s => { const m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
 
 let file = null, audio = null, decoding = null, busy = false, preset = '3', lastR = null;
@@ -3539,7 +3690,7 @@ async function pick(f) {
   $('res').classList.remove('on'); $('err').classList.remove('on');
   $('c2').classList.remove('dim');
   if (preset) applyPreset(preset); else refresh();      // keep a window the person typed by hand
-  const job = decoding = decode(f);
+  const job = decoding = decode(f, p => { if (job === decoding) $('wmsg').textContent = `Reading the sound on this device: ${Math.round(p * 100)}%`; });
   try {
     const a = await job;
     if (job !== decoding) return;                       // a newer file was picked meanwhile
@@ -3567,9 +3718,101 @@ document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0] && !drop.contains(e.target)) pick(e.dataTransfer.files[0]); });
 
 // ---------- decoding: anything the browser can play -> mono samples at 8000/s ----------
-async function decode(f) {
+// MP4 / MOV (phone videos, incl. iPhone .MOV with an extra spatial-audio track): read only the AAC sound frames
+// (movaudio.js, about 1 to 12% of the file), decode them with WebCodecs and resample as they stream, so a 1 GB video
+// never sits in memory. Everything else (wav, mp3, ogg, opus, webm ...) goes through decodeAudioData as before.
+async function decode(f, onProgress) {
+  if (await isMp4(f)) {
+    let why = null;
+    try { return await decodeMp4(f, onProgress); }
+    catch (e) { why = e; }
+    if (!why.fallback) {
+      if (f.size <= 400e6) { try { return await decodeWhole(f); } catch (e2) { /* report the MP4 reason below */ } }
+      throw why;
+    }
+    if (f.size > 400e6) throw new Error('This browser can’t read the sound in a video this large. Use Chrome or Edge on a computer.');
+  }
+  return decodeWhole(f);
+}
+
+async function isMp4(f) {
+  const h = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+  const tag = String.fromCharCode(h[4], h[5], h[6], h[7]);
+  return h.length >= 8 && ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(tag);
+}
+
+const fallback = msg => Object.assign(new Error(msg), { fallback: true });
+async function decodeMp4(f, onProgress) {
+  const read = async (o, n) => new Uint8Array(await f.slice(o, o + n).arrayBuffer());
+  let t;
+  try { t = await MovAudio.findAacTrack(read, f.size); }
+  catch (e) { throw new Error(/No AAC/.test(e.message) ? 'This video’s sound is in a format the page can’t read yet (' + e.message.replace(/^.*found: /, '').replace(/\).*$/, '') + '). Save it as .mp4 or .m4a and try again.' : /No sound/.test(e.message) ? 'This video has no sound track.' : 'Could not read this video file: ' + e.message); }
+  const seconds = t.count * 1024 / t.sampleRate;
+  const cfg = { codec: t.codec, sampleRate: t.sampleRate, numberOfChannels: t.channels, description: t.asc };
+  const webcodecs = typeof AudioDecoder !== 'undefined' && (await AudioDecoder.isConfigSupported(cfg).catch(() => ({}))).supported;
+  if (!webcodecs) {
+    // older browsers: wrap the AAC frames as ADTS and decode them in one go (whole sound in memory, so keep it short)
+    if (seconds > 20 * 60) throw fallback('too long without WebCodecs');
+    const parts = [];
+    for await (const fr of MovAudio.frames(read, t)) { parts.push(MovAudio.adts(t, fr.length), fr); }
+    const buf = await new Blob(parts).arrayBuffer();
+    const mono = await decodeBuffer(buf);
+    return mono.subarray(Math.min(mono.length, Math.round(t.skipSeconds * FS)));
+  }
+  const rs = makeResampler(t.sampleRate, FS, seconds);
+  let toSkip = Math.round(t.skipSeconds * t.sampleRate), err = null, plane = null;
+  const dec = new AudioDecoder({
+    output: ad => {
+      try {
+        const n = ad.numberOfFrames, ch = ad.numberOfChannels, mono = new Float32Array(n);
+        if (!plane || plane.length < n) plane = new Float32Array(n);
+        for (let c = 0; c < ch; c++) { ad.copyTo(plane, { planeIndex: c, format: 'f32-planar' }); for (let i = 0; i < n; i++) mono[i] += plane[i] / ch; }
+        let x = mono; if (toSkip > 0) { const k = Math.min(toSkip, n); x = mono.subarray(k); toSkip -= k; }
+        rs.push(x);
+      } catch (e) { err = err || e; } finally { ad.close(); }
+    },
+    error: e => { err = err || e; },
+  });
+  dec.configure(cfg);
+  let i = 0;
+  for await (const fr of MovAudio.frames(read, t)) {
+    dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(i * 1024 / t.sampleRate * 1e6), data: fr }));
+    i++;
+    if (dec.decodeQueueSize > 200) await new Promise(r => dec.addEventListener('dequeue', r, { once: true }));
+    if (onProgress && (i & 1023) === 0) onProgress(i / t.count);
+    if (err) break;
+  }
+  if (!err) await dec.flush().catch(e => { err = err || e; });
+  if (dec.state !== 'closed') dec.close();
+  if (err) throw new Error('The browser could not decode this video’s sound (' + (err.message || err) + '). Try Chrome or Edge.');
+  return rs.finish();
+}
+
+// Same filter as the whole-file path below (three passes of a moving average, then straight-line resampling),
+// but it keeps its state between chunks so a long recording can stream through it.
+function makeResampler(sr, fs, secondsHint) {
+  const w = Math.max(1, Math.round(sr / (2 * 3500))), r = sr / fs;
+  const passes = [0, 1, 2].map(() => ({ s: 0, ring: new Float64Array(w), k: 0, n: 0 }));
+  let out = new Float32Array(Math.ceil((secondsHint || 60) * fs) + 1024), nOut = 0, j = 0, prev = 0;
+  const put = v => { if (nOut === out.length) { const o = new Float32Array(out.length * 2); o.set(out); out = o; } out[nOut++] = v; };
+  return {
+    push(x) {
+      for (let q = 0; q < x.length; q++) {
+        let v = x[q];
+        for (const P of passes) { if (P.n >= w) P.s -= P.ring[P.k]; P.ring[P.k] = v; P.s += v; P.k = (P.k + 1) % w; P.n++; v = P.s / Math.min(P.n, w); }
+        if (j > 0) for (let p = nOut * r; p < j; p = nOut * r) put(prev + (v - prev) * (p - (j - 1)));   // outputs between samples j-1 and j
+        prev = v; j++;
+      }
+    },
+    finish() { const total = Math.floor(j / r); while (nOut < total) put(prev); return out.slice(0, total); },
+  };
+}
+
+async function decodeWhole(f) {
   if (f.size > 400e6) throw new Error('That file is over 400 MB. Trim it, or save just the audio, and try again.');
-  const buf = await f.arrayBuffer();
+  return decodeBuffer(await f.arrayBuffer());
+}
+async function decodeBuffer(buf) {
   let ab;
   try { ab = await new OfflineAudioContext(1, 1, FS).decodeAudioData(buf.slice(0)); }
   catch (e1) {
@@ -3579,13 +3822,16 @@ async function decode(f) {
   const n = ab.length, ch = ab.numberOfChannels, mono = new Float32Array(n);
   for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
   if (ab.sampleRate === FS) return mono;
-  let x = mono; const w = Math.max(1, Math.round(ab.sampleRate / (2 * 3500)));   // gentle low-pass, then resample
+  return resampleWhole(mono, ab.sampleRate);
+}
+function resampleWhole(mono, sr) {
+  let x = mono; const w = Math.max(1, Math.round(sr / (2 * 3500)));   // gentle low-pass, then resample
   for (let pass = 0; pass < 3; pass++) {
     const y = new Float32Array(x.length); let s = 0;
     for (let i = 0; i < x.length; i++) { s += x[i]; if (i >= w) s -= x[i - w]; y[i] = s / Math.min(i + 1, w); }
     x = y;
   }
-  const r = ab.sampleRate / FS, out = new Float32Array(Math.floor(x.length / r));
+  const r = sr / FS, out = new Float32Array(Math.floor(x.length / r));
   for (let i = 0; i < out.length; i++) { const p = i * r, a = Math.floor(p), b = Math.min(a + 1, x.length - 1); out[i] = x[a] + (x[b] - x[a]) * (p - a); }
   return out;
 }
@@ -3620,7 +3866,7 @@ document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', (
 ['from', 'to'].forEach(id => $(id).addEventListener('input', () => { preset = ''; document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', 'false')); refresh(); }));
 $('station').addEventListener('change', refresh);
 
-function needS() { return Math.ceil(((audio ? audio.length / FS : 0) + EXTRA_S) / 900) * 900; }   // rounded up to 15 min
+function needS() { return Math.ceil(((audio ? audio.length / FS : 0) + EXTRA_S) / 300) * 300; }   // rounded up to 5 min
 function refresh() {
   const a = fromInput($('from').value), b = fromInput($('to').value), st = $('station').value;
   let msg = '', ok = !!file && !!audio && !busy;
@@ -3707,7 +3953,7 @@ function show(r) {
   if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that a wrong time anywhere in this window fits this well by coincidence is ${o}.`;
   else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of a coincidence this good somewhere in the window is ${o}: strong, but short of a match (better than 1 in 1,000).`;
   else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but a coincidence this good has a chance of ${o}, so don’t rely on it. Compare it by hand in the explorer, or try a different window.`;
-  else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 15 minutes more than the recording.';
+  else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 10 minutes more than the recording.';
   else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
   if (hasTime(v) && lm) {
     const d = Math.abs(lm - (r.start + r.duration));
