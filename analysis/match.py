@@ -29,6 +29,15 @@ FB = 20          # samples per second after shifting each hum line down to 0 Hz
 BLOCK_S = 16     # seconds added up "in step". Longer tells similar-looking times apart better,
                  # but needs a log with no timing errors (bursts/gaps are masked out below)
 COARSE_BLOCKS = 48  # quietest blocks per hum line used in the search (speed)
+# The fit must show the GRID's wobble, not just a steady hum. A recording made across a power cut holds a stretch of
+# dead-flat UPS/inverter hum; on a wrong day it can fit a calm stretch near the inverter's frequency (a1 pieces over
+# the 28 Nov cut gave false MATCHes that way). So at the chosen time, the hum the grid prediction explains is compared
+# with what the best single steady tone explains, in TONE_BLOCK_S blocks (whatever the search's block length: shorter
+# blocks hold too little wobble to tell), over the hum lines carrying the fit. Real grid hum: the grid wins clearly
+# (a1 piece 1.94, Karachi 1.38). Flat-hum fits on a wrong day: the tone wins (0.59 to 0.62). Below TONE_MIN (the grid
+# fitting no better than a steady tone) the verdict is held at POSSIBLE.
+TONE_MIN = 1.0
+TONE_BLOCK_S = 30
 # The verdict is the chance that a start time this good turns up by pure coincidence somewhere in the
 # searched log ("1 in N"). Tiers (see "Verdict" in main for how the chance is worked out):
 VERDICTS = [(1e-3, "MATCH"),                       # better than 1 in 1,000
@@ -119,6 +128,23 @@ def hum_line(audio, h):
     Z = fft(z); fz = np.fft.fftfreq(len(z), 1 / FB)
     Z[np.abs(fz) > 0.7 * h] = 0
     return ifft(Z)
+
+
+# ---------- is it the grid, or just a steady hum? ----------
+
+def grid_over_tone(lines, Es, hs, lag, B):
+    """Sum over hum lines and blocks of the share of hum the grid prediction explains, divided by the share the best
+    single steady tone (in the line's band) explains. Above 1: the recording follows the grid's wobble."""
+    g = t = 0.0
+    n_fft = 1 << int(np.ceil(np.log2(16 * B)))            # fine frequency steps (same size as check-worker.js)
+    for h in hs:
+        z = lines[h]; E = Es[h][lag:lag + len(z)]
+        band = np.abs(np.fft.fftfreq(n_fft, 1 / FB)) <= 0.7 * h
+        for b in range(len(z) // B):
+            seg = z[b * B:(b + 1) * B]; en = B * (np.sum(np.abs(seg) ** 2) + 1e-20)
+            g += np.abs(np.vdot(seg, E[b * B:(b + 1) * B])) ** 2 / en
+            t += np.max(np.abs(np.fft.fft(seg, n_fft)[band]) ** 2) / en
+    return g / t if t > 0 else 0.0
 
 
 # ---------- the search ----------
@@ -264,6 +290,11 @@ def main():
             seg = z_line[b * B:(b + 1) * B]; e = E[b * B:(b + 1) * B]
             per_block[b] += wl[h] * np.abs(np.vdot(seg, e)) ** 2 / (B * (np.sum(np.abs(seg) ** 2) + 1e-20))
     per_block /= sum(wl[h] for h in used) or 1
+    carrying = [h for h in hs if curves[h][lag] >= 3]
+    tone = grid_over_tone(lines, Es, carrying, lag, max(2, min(TONE_BLOCK_S, int(dur // 2))) * FB) if carrying else 0.0
+    print(f"Grid vs tone: {tone:.2f} (hum explained by the grid / by a steady tone; under {TONE_MIN} holds the verdict at POSSIBLE)")
+    if carrying and tone < TONE_MIN and (verdict.startswith("MATCH") or verdict.startswith("LIKELY")):
+        verdict = "POSSIBLE (check by hand: a steady hum fits as well as the grid)"
     Z = np.where(np.isfinite(S), S, 0)                 # for the plot
 
     when = dt.datetime.fromtimestamp(start, PKT)

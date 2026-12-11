@@ -41,7 +41,7 @@ const audio = new Float64Array(raw.buffer, raw.byteOffset, raw.length / 8);
 const csv = fs.readFileSync(process.argv[4], 'utf8');
 const from = process.argv[5] === '-' ? null : +process.argv[5], to = process.argv[6] === '-' ? null : +process.argv[6];
 const r = w.run({ audio, csv, from, to }, () => {});
-console.log(JSON.stringify({ verdict: r.verdict, start: r.start, chance: Number.isFinite(r.chance) ? r.chance : null, strength: r.strength, used: r.used }));
+console.log(JSON.stringify({ verdict: r.verdict, start: r.start, chance: Number.isFinite(r.chance) ? r.chance : null, strength: r.strength, used: r.used, tone: r.tone }));
 """
 
 
@@ -68,7 +68,8 @@ def run_python(npy, logs, t_from, t_to):
     elif odds.startswith("unknown"): chance = None
     else: chance = 1 / float(re.search(r"1 in ([\d,]+)", odds).group(1).replace(",", ""))
     strength = float(re.search(r"Strength:\s+([-\d.]+)", txt).group(1))
-    return {"verdict": verdict, "start": start, "chance": chance, "strength": strength}
+    m = re.search(r"Grid vs tone:\s+([\d.]+)", txt)
+    return {"verdict": verdict, "start": start, "chance": chance, "strength": strength, "tone": float(m.group(1)) if m else None}
 
 
 def run_js(audio, logs, t_from, t_to, tmp):
@@ -106,11 +107,14 @@ def compare(name, py, js):
     if (a is None) != (b is None): problems.append("one has odds, the other not")
     elif a is not None and not (a < 1e-9 and b < 1e-9):
         if max(a, b) / max(min(a, b), 1e-12) > 2: problems.append("odds differ by more than 2x")
+    if tier(py["verdict"]) in ("MATCH", "LIKELY", "POSSIBLE") and py.get("tone") is not None and js.get("tone") is not None \
+            and abs(py["tone"] - js["tone"]) > 0.1:
+        problems.append(f"grid-vs-tone differs ({py['tone']:.2f} vs {js['tone']:.2f})")
     when = dt.datetime.fromtimestamp(py["start"], PKT).strftime("%d %b %H:%M:%S.%f")[:-5]
     fmt = lambda c: "unknown" if c is None else ("<1e-9" if c < 1e-9 else f"1 in {1 / c:,.0f}")
     line = (f"python {tier(py['verdict'])} {when} {fmt(a)} (strength {py['strength']:.1f}) | "
             f"js {tier(js['verdict'])} {dt.datetime.fromtimestamp(js['start'], PKT).strftime('%H:%M:%S.%f')[:-5]} {fmt(b)} "
-            f"(strength {js['strength']:.1f})")
+            f"(strength {js['strength']:.1f})" + (f" | tone {py['tone']:.2f}/{js['tone']:.2f}" if py.get("tone") is not None and js.get("tone") is not None else ""))
     return not problems, line + ("" if not problems else "  <- " + "; ".join(problems))
 
 

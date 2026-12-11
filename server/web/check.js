@@ -312,6 +312,7 @@ function show(r) {
   let say;
   if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that a wrong time anywhere in this window fits this well by coincidence is ${o}.`;
   else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of a coincidence this good somewhere in the window is ${o}: strong, but short of a match (better than 1 in 1,000).`;
+  else if (v === 'POSSIBLE' && r.toneCapped) say = `The best fit is ${hms(r.start)} PKT on ${day(r.start)} (${o}), but a steady hum fits this recording as well as the grid does, so it can’t be trusted. This often happens with recordings made during a power cut, when the hum comes from a UPS or inverter. Compare it by hand in the explorer.`;
   else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but a coincidence this good has a chance of ${o}, so don’t rely on it. Compare it by hand in the explorer, or try a different window.`;
   else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 10 minutes more than the recording.';
   else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
