@@ -3956,7 +3956,7 @@ function show(r) {
   else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 10 minutes more than the recording.';
   else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
   if (hasTime(v) && lm) {
-    const d = Math.abs(lm - (r.start + r.duration));
+    const d = Math.min(Math.abs(lm - r.start), Math.abs(lm - (r.start + r.duration)));   // iPhone dates the start, others the end
     if (d > 120) { const away = d < 7200 ? Math.round(d / 60) + ' minutes' : d < 172800 ? Math.round(d / 3600) + ' hours' : Math.round(d / 86400) + ' days'; say += ` The file’s own date is ${away} away from that, which is normal for copied or forwarded files.`; }
   }
   $('say').textContent = say;
