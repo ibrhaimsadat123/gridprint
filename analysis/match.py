@@ -41,8 +41,9 @@ MIN_STRETCHES = 24  # stretches needed to judge coincidence (about 2 hours of us
 # Each station reading is the AVERAGE frequency over the second BEFORE its timestamp: isb-01 (ESP32) counts the
 # cycles since the previous reading and stamps when the second ends; isb-02 (UNO) prints at the end of its
 # 1-second window and the ESP8266 uplink stamps the line on arrival (a few ms later). So a reading belongs
-# half a second before its stamp. Without this, every match came out about 0.5 s late (a1 pieces 0.4 to 0.7 s,
-# never early). The phase log (task 3) will replace this with exact cycle timing.
+# half a second before its stamp. Without this, every match came out about 0.5 s late (a1 pieces, UNO build on 28 Nov:
+# 0.4 to 0.7 s, never early; after: -0.2 to +0.3 s). ESP32 build: only Karachi checked so far.
+# The phase log (task 3) will replace this with exact cycle timing.
 READING_LAG = 0.5
 PKT = dt.timezone(dt.timedelta(hours=5))
 
