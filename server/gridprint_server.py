@@ -4036,6 +4036,8 @@ const COARSE_BLOCKS = 48;
 // verdict tiers by the chance of a coincidence ("1 in N"), same as match.py VERDICTS
 const VERDICTS = [[1e-3, 'MATCH'], [1e-2, 'LIKELY'], [5e-2, 'POSSIBLE']];
 const NULL_WINDOW = 300, NULL_SKIP = 60;   // seconds per stretch of wrong times (never shrunk); seconds left out either side of the best
+// each reading is the average over the second BEFORE its timestamp (both stations), as in match.py READING_LAG
+const READING_LAG = 0.5;
 const MIN_STRETCHES = 24;                  // stretches needed for a verdict (about 2 hours of usable log), as in match.py
 
 // ---------- FFT (iterative radix-2, in place, complex as two Float64Arrays) ----------
@@ -4081,7 +4083,7 @@ function loadLog(csv, from, to) {
     const t = parseFloat(p[0]), f = parseFloat(p[1]);
     if (!isFinite(t) || !isFinite(f)) continue;            // header or broken line
     const status = p.length > 4 ? p[4] : 'OK';
-    rows.push([t, f, status === 'OK' && f > 49 && f < 51]);
+    rows.push([t - READING_LAG, f, status === 'OK' && f > 49 && f < 51]);
   }
   rows.sort((a, b) => a[0] - b[0]);
   if (rows.length < 2) throw new Error('The station log for that window is empty.');
