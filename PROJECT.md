@@ -172,10 +172,12 @@ The live code is the WSGI file: secret header + server code. **Always back up fi
 
 1. Fetch the live file: `GET /user/ibrahimsadat123/files/var/www/ibrahimsadat123_pythonanywhere_com_wsgi.py?raw=1` (normalise CRLF to LF).
 2. Save a backup with `POST /user/ibrahimsadat123/files/home/ibrahimsadat123/wsgi_backup_<date>_before_<what>.py` (FormData field `new_contents`, header `X-CSRFToken` = the `csrftoken` cookie).
-3. Apply exact string replacements generated with `difflib` grouped opcodes against the previous server version (each old chunk must occur exactly once), POST the result to the WSGI path the same way, re-fetch and compare.
+3. Apply exact string replacements generated with `difflib` grouped opcodes against the previous server version (each old chunk must occur exactly once), save the result to the WSGI path the same way, re-fetch and compare.
+
+   Update (11 Dec 2026): the `new_contents` POST now returns 200 without saving, and returns 404 for a new file. What works: the Files page upload form, `POST` to the directory (`/user/ibrahimsadat123/files/home/ibrahimsadat123/` for the backup, `/files/var/www/` for the WSGI file) with FormData fields `csrfmiddlewaretoken` and `file` (a File with the exact filename; it overwrites). Always re-fetch with a cache-buster and compare.
 4. Web tab > **Reload** button, wait ~10 s, check `/gridprint`, `/gridprint/api/pulse`, and an authed `/api/range`.
 
-The saved file comes back with CRLF line endings; Python does not care. Backups made on 4 to 6 Dec: `wsgi_backup_2026-12-04_before_phone.py`, `..._2026-12-05_before_v2p2.py`, `..._before_v2p3.py`, `..._before_ota.py`, `..._before_voltage.py`.
+The saved file comes back with CRLF line endings; Python does not care. Backups made on 4 to 6 Dec (later ones are in the changelog): `wsgi_backup_2026-12-04_before_phone.py`, `..._2026-12-05_before_v2p2.py`, `..._before_v2p3.py`, `..._before_ota.py`, `..._before_voltage.py`.
 
 Simple human way: open the WSGI file in the PythonAnywhere editor, keep the header lines, paste the new `server/gridprint_server.py` below, Save, Reload.
 
@@ -295,6 +297,7 @@ Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with h
 
 One line per important change, newest first: date, who, what.
 
+- 2026-12-11, Ibrahim: merged PR #9 and deployed master 16dc5d7 (half-second fix; PR #7 MOV audio was already live); WSGI backup ~/wsgi_backup_2026-12-11_before_pr9.py. Checked: live code equals master, `/gridprint` and `/api/pulse` OK, served `check-worker.js` has `READING_LAG`. a1 inverter pieces (20:00, 24:00 over 08:22 to 08:28, UPS inverter at a flat 50.045 Hz still marked OK) both give NO MATCH. Next: task 3 phase-log design doc (Abdullah).
 - 2026-12-11, Abdullah: half-second fix: each station reading is the average over the second BEFORE its timestamp (UNO + ESP8266 and ESP32 builds alike), so `match.py` and `check-worker.js` shift readings 0.5 s earlier (`READING_LAG`). UNO path proven by a1 (28 Nov, isb-01 still the UNO build): Ibrahim's 14 pieces went from about 0.5 s late to -0.2..+0.3 s, 12 of 14 found, no verdict changed. ESP32 path: only Karachi so far (1.14 s -> 0.64 s after the laptop clock; the 0.64 s is unexplained). Parity 12 of 12. PR #9.
 - 2026-12-11, Abdullah: Task 1 on branch `abdullah/mov-audio`: `/check` reads MP4/MOV by pulling only the AAC frames (`server/web/movaudio.js`, served copy of the tested `docs/handoff/movaudio.js`, built in front of `check.js`), decodes them with WebCodecs and resamples while streaming; no 400 MB limit for MP4/MOV. Tested in Chrome: IMG_0398 loads (0:47), a 550 MB test video loads in 4 s; page-decoded sound gives the same verdicts as `match.py` on the files. `/check` window minimum is now the recording plus 2 h 10 min. `tools/resampler_test.js`. Full a1_quiet acceptance still to run (952 MB file not here).
 - 2026-12-11, Ibrahim: merged PR #6 and deployed b323d28; WSGI backup ~/wsgi_backup_2026-12-11_before_pr6.py
