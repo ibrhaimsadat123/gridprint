@@ -22,7 +22,7 @@ put("TEAM_HTML", rd("team.html"))
 put("TEAM_JS", rd("team.js"))
 put("WAVE_JS", rd("wave.js"))
 put("CHECK_HTML", rd("check.html"))
-put("CHECK_JS", rd("check.js"))
+put("CHECK_JS", rd("movaudio.js") + "\n" + rd("check.js"))   # movaudio.js first: it defines MovAudio for check.js
 put("CHECK_WORKER", rd("check-worker.js"))
 k = "IBRAHIM_WEBP = base64.b64decode('"; a = s.index(k) + len(k); b = s.index("'", a)
 s = s[:a] + base64.b64encode(open(os.path.join(WEB, "ibrahim.webp"), "rb").read()).decode() + s[b:]

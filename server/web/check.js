@@ -6,8 +6,9 @@
 const $ = id => document.getElementById(id);
 const base = location.pathname.replace(/\/check\/?$/, '').replace(/\/$/, '');
 const PKT = 5 * 3600, FS = 8000, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
-// match.py needs 24 stretches of 5 min besides the answer for a verdict: 2 h 15 min of log on top of the recording
-const EXTRA_S = 2 * 3600 + 15 * 60;
+// match.py needs 24 stretches of 5 min for a verdict, and the 2 next to the answer don't count: 26 x 5 min = 2 h 10 min
+// of log on top of the recording (a 50 min a1 video needs about 3 h 5 min; 28 Nov 05:51 to 09:00 is enough)
+const EXTRA_S = 26 * 300;
 const LOG_START = Date.UTC(2026, 10, 26, 19) / 1000;   // 27 Nov 2026 00:00 PKT, the first day in isb-01's log
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad = n => String(n).padStart(2, '0');
@@ -19,7 +20,7 @@ const day = u => { const p = parts(u); return `${p.d} ${MON[p.mo - 1]} ${p.y}`; 
 const hm = u => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}`; };
 const hms = (u, tenths) => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}${tenths ? '.' + Math.floor(p.ms / 100) : ''}`; };
 const size = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
-const mmss = s => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
+const mmss = s => { const r = Math.round(s); return `${Math.floor(r / 60)}:${pad(r % 60)}`; };
 const span = s => { const m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
 
 let file = null, audio = null, decoding = null, busy = false, preset = '3', lastR = null;
@@ -49,7 +50,7 @@ async function pick(f) {
   $('res').classList.remove('on'); $('err').classList.remove('on');
   $('c2').classList.remove('dim');
   if (preset) applyPreset(preset); else refresh();      // keep a window the person typed by hand
-  const job = decoding = decode(f);
+  const job = decoding = decode(f, p => { if (job === decoding) $('wmsg').textContent = `Reading the sound on this device: ${Math.round(p * 100)}%`; });
   try {
     const a = await job;
     if (job !== decoding) return;                       // a newer file was picked meanwhile
@@ -77,9 +78,101 @@ document.addEventListener('dragover', e => e.preventDefault());
 document.addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files[0] && !drop.contains(e.target)) pick(e.dataTransfer.files[0]); });
 
 // ---------- decoding: anything the browser can play -> mono samples at 8000/s ----------
-async function decode(f) {
+// MP4 / MOV (phone videos, incl. iPhone .MOV with an extra spatial-audio track): read only the AAC sound frames
+// (movaudio.js, about 1 to 12% of the file), decode them with WebCodecs and resample as they stream, so a 1 GB video
+// never sits in memory. Everything else (wav, mp3, ogg, opus, webm ...) goes through decodeAudioData as before.
+async function decode(f, onProgress) {
+  if (await isMp4(f)) {
+    let why = null;
+    try { return await decodeMp4(f, onProgress); }
+    catch (e) { why = e; }
+    if (!why.fallback) {
+      if (f.size <= 400e6) { try { return await decodeWhole(f); } catch (e2) { /* report the MP4 reason below */ } }
+      throw why;
+    }
+    if (f.size > 400e6) throw new Error('This browser can’t read the sound in a video this large. Use Chrome or Edge on a computer.');
+  }
+  return decodeWhole(f);
+}
+
+async function isMp4(f) {
+  const h = new Uint8Array(await f.slice(0, 12).arrayBuffer());
+  const tag = String.fromCharCode(h[4], h[5], h[6], h[7]);
+  return h.length >= 8 && ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(tag);
+}
+
+const fallback = msg => Object.assign(new Error(msg), { fallback: true });
+async function decodeMp4(f, onProgress) {
+  const read = async (o, n) => new Uint8Array(await f.slice(o, o + n).arrayBuffer());
+  let t;
+  try { t = await MovAudio.findAacTrack(read, f.size); }
+  catch (e) { throw new Error(/No AAC/.test(e.message) ? 'This video’s sound is in a format the page can’t read yet (' + e.message.replace(/^.*found: /, '').replace(/\).*$/, '') + '). Save it as .mp4 or .m4a and try again.' : /No sound/.test(e.message) ? 'This video has no sound track.' : 'Could not read this video file: ' + e.message); }
+  const seconds = t.count * 1024 / t.sampleRate;
+  const cfg = { codec: t.codec, sampleRate: t.sampleRate, numberOfChannels: t.channels, description: t.asc };
+  const webcodecs = typeof AudioDecoder !== 'undefined' && (await AudioDecoder.isConfigSupported(cfg).catch(() => ({}))).supported;
+  if (!webcodecs) {
+    // older browsers: wrap the AAC frames as ADTS and decode them in one go (whole sound in memory, so keep it short)
+    if (seconds > 20 * 60) throw fallback('too long without WebCodecs');
+    const parts = [];
+    for await (const fr of MovAudio.frames(read, t)) { parts.push(MovAudio.adts(t, fr.length), fr); }
+    const buf = await new Blob(parts).arrayBuffer();
+    const mono = await decodeBuffer(buf);
+    return mono.subarray(Math.min(mono.length, Math.round(t.skipSeconds * FS)));
+  }
+  const rs = makeResampler(t.sampleRate, FS, seconds);
+  let toSkip = Math.round(t.skipSeconds * t.sampleRate), err = null, plane = null;
+  const dec = new AudioDecoder({
+    output: ad => {
+      try {
+        const n = ad.numberOfFrames, ch = ad.numberOfChannels, mono = new Float32Array(n);
+        if (!plane || plane.length < n) plane = new Float32Array(n);
+        for (let c = 0; c < ch; c++) { ad.copyTo(plane, { planeIndex: c, format: 'f32-planar' }); for (let i = 0; i < n; i++) mono[i] += plane[i] / ch; }
+        let x = mono; if (toSkip > 0) { const k = Math.min(toSkip, n); x = mono.subarray(k); toSkip -= k; }
+        rs.push(x);
+      } catch (e) { err = err || e; } finally { ad.close(); }
+    },
+    error: e => { err = err || e; },
+  });
+  dec.configure(cfg);
+  let i = 0;
+  for await (const fr of MovAudio.frames(read, t)) {
+    dec.decode(new EncodedAudioChunk({ type: 'key', timestamp: Math.round(i * 1024 / t.sampleRate * 1e6), data: fr }));
+    i++;
+    if (dec.decodeQueueSize > 200) await new Promise(r => dec.addEventListener('dequeue', r, { once: true }));
+    if (onProgress && (i & 1023) === 0) onProgress(i / t.count);
+    if (err) break;
+  }
+  if (!err) await dec.flush().catch(e => { err = err || e; });
+  if (dec.state !== 'closed') dec.close();
+  if (err) throw new Error('The browser could not decode this video’s sound (' + (err.message || err) + '). Try Chrome or Edge.');
+  return rs.finish();
+}
+
+// Same filter as the whole-file path below (three passes of a moving average, then straight-line resampling),
+// but it keeps its state between chunks so a long recording can stream through it.
+function makeResampler(sr, fs, secondsHint) {
+  const w = Math.max(1, Math.round(sr / (2 * 3500))), r = sr / fs;
+  const passes = [0, 1, 2].map(() => ({ s: 0, ring: new Float64Array(w), k: 0, n: 0 }));
+  let out = new Float32Array(Math.ceil((secondsHint || 60) * fs) + 1024), nOut = 0, j = 0, prev = 0;
+  const put = v => { if (nOut === out.length) { const o = new Float32Array(out.length * 2); o.set(out); out = o; } out[nOut++] = v; };
+  return {
+    push(x) {
+      for (let q = 0; q < x.length; q++) {
+        let v = x[q];
+        for (const P of passes) { if (P.n >= w) P.s -= P.ring[P.k]; P.ring[P.k] = v; P.s += v; P.k = (P.k + 1) % w; P.n++; v = P.s / Math.min(P.n, w); }
+        if (j > 0) for (let p = nOut * r; p < j; p = nOut * r) put(prev + (v - prev) * (p - (j - 1)));   // outputs between samples j-1 and j
+        prev = v; j++;
+      }
+    },
+    finish() { const total = Math.floor(j / r); while (nOut < total) put(prev); return out.slice(0, total); },
+  };
+}
+
+async function decodeWhole(f) {
   if (f.size > 400e6) throw new Error('That file is over 400 MB. Trim it, or save just the audio, and try again.');
-  const buf = await f.arrayBuffer();
+  return decodeBuffer(await f.arrayBuffer());
+}
+async function decodeBuffer(buf) {
   let ab;
   try { ab = await new OfflineAudioContext(1, 1, FS).decodeAudioData(buf.slice(0)); }
   catch (e1) {
@@ -89,13 +182,16 @@ async function decode(f) {
   const n = ab.length, ch = ab.numberOfChannels, mono = new Float32Array(n);
   for (let c = 0; c < ch; c++) { const d = ab.getChannelData(c); for (let i = 0; i < n; i++) mono[i] += d[i] / ch; }
   if (ab.sampleRate === FS) return mono;
-  let x = mono; const w = Math.max(1, Math.round(ab.sampleRate / (2 * 3500)));   // gentle low-pass, then resample
+  return resampleWhole(mono, ab.sampleRate);
+}
+function resampleWhole(mono, sr) {
+  let x = mono; const w = Math.max(1, Math.round(sr / (2 * 3500)));   // gentle low-pass, then resample
   for (let pass = 0; pass < 3; pass++) {
     const y = new Float32Array(x.length); let s = 0;
     for (let i = 0; i < x.length; i++) { s += x[i]; if (i >= w) s -= x[i - w]; y[i] = s / Math.min(i + 1, w); }
     x = y;
   }
-  const r = ab.sampleRate / FS, out = new Float32Array(Math.floor(x.length / r));
+  const r = sr / FS, out = new Float32Array(Math.floor(x.length / r));
   for (let i = 0; i < out.length; i++) { const p = i * r, a = Math.floor(p), b = Math.min(a + 1, x.length - 1); out[i] = x[a] + (x[b] - x[a]) * (p - a); }
   return out;
 }
@@ -130,7 +226,7 @@ document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', (
 ['from', 'to'].forEach(id => $(id).addEventListener('input', () => { preset = ''; document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', 'false')); refresh(); }));
 $('station').addEventListener('change', refresh);
 
-function needS() { return Math.ceil(((audio ? audio.length / FS : 0) + EXTRA_S) / 900) * 900; }   // rounded up to 15 min
+function needS() { return Math.ceil(((audio ? audio.length / FS : 0) + EXTRA_S) / 300) * 300; }   // rounded up to 5 min
 function refresh() {
   const a = fromInput($('from').value), b = fromInput($('to').value), st = $('station').value;
   let msg = '', ok = !!file && !!audio && !busy;
@@ -217,7 +313,7 @@ function show(r) {
   if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that a wrong time anywhere in this window fits this well by coincidence is ${o}.`;
   else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of a coincidence this good somewhere in the window is ${o}: strong, but short of a match (better than 1 in 1,000).`;
   else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but a coincidence this good has a chance of ${o}, so don’t rely on it. Compare it by hand in the explorer, or try a different window.`;
-  else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 15 minutes more than the recording.';
+  else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 10 minutes more than the recording.';
   else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
   if (hasTime(v) && lm) {
     const d = Math.abs(lm - (r.start + r.duration));
