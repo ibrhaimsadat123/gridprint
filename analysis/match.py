@@ -38,6 +38,13 @@ NULL_WINDOW = 300   # seconds per stretch of wrong times used to measure coincid
 NULL_SKIP = 60      # seconds either side of the best time left out of that measurement
 MIN_STRETCHES = 24  # stretches needed to judge coincidence (about 2 hours of usable log). With fewer, the
                     # fit rests on too few maxima: a1 pieces vs 22 min of a wrong day gave 7 false MATCH in 15
+# Each station reading is the AVERAGE frequency over the second BEFORE its timestamp: isb-01 (ESP32) counts the
+# cycles since the previous reading and stamps when the second ends; isb-02 (UNO) prints at the end of its
+# 1-second window and the ESP8266 uplink stamps the line on arrival (a few ms later). So a reading belongs
+# half a second before its stamp. Without this, every match came out about 0.5 s late (a1 pieces, UNO build on 28 Nov:
+# 0.4 to 0.7 s, never early; after: -0.2 to +0.3 s). ESP32 build: only Karachi checked so far.
+# The phase log (task 3) will replace this with exact cycle timing.
+READING_LAG = 0.5
 PKT = dt.timezone(dt.timedelta(hours=5))
 
 
@@ -54,7 +61,7 @@ def load_log(paths):
                 except (ValueError, IndexError):
                     continue                      # header or broken line
                 status = parts[4] if len(parts) > 4 else "OK"
-                rows.append((t, f, status == "OK" and 49.0 < f < 51.0))
+                rows.append((t - READING_LAG, f, status == "OK" and 49.0 < f < 51.0))
     rows.sort()
     t = np.array([r[0] for r in rows]); f = np.array([r[1] for r in rows])
     good = np.array([r[2] for r in rows])

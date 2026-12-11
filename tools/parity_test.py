@@ -10,11 +10,11 @@ Usage (from the repo root; needs numpy, scipy and node):
   python tools/parity_test.py --short RECORDING SHORT_LOG.csv         (must agree AND be NO VERDICT)
   (each option can be given many times; RECORDING is .npy or anything ffmpeg reads)
 
-Cases run for PR #6 (11 Dec 2026), all agree:
-  Karachi (6 Dec) vs isb-01 6 Dec 20:30-23:30: MATCH 22:03:32.4, better than 1 in a billion
+Cases run for PR #6 (11 Dec 2026), all agree (times below include the 0.5 s READING_LAG correction):
+  Karachi (6 Dec) vs isb-01 6 Dec 20:30-23:30: MATCH 22:03:31.9, better than 1 in a billion (laptop clock: 22:03:31.3)
   --wrong Karachi vs isb-01 9 Dec 20:30-23:30: NO MATCH, 1 in 4
   --short Karachi vs the 22-min 28 Nov log (was a false MATCH, 1 in 30 million): NO VERDICT
-  a1 piece (2 min from 37:47, 8 kHz wav) vs isb-01 28 Nov 05:51-10:00: MATCH 08:39:52.5, about 1 in 11,000
+  a1 piece (2 min from 37:47, 8 kHz wav) vs isb-01 28 Nov 05:51-10:00: MATCH 08:39:52.0 (a1 start 08:02:05.0), about 1 in 11,000
     (09:00-10:00 that morning is the UPS inverter and is masked; with only 07:00-10:00 it is NO VERDICT)
   --wrong a1 piece vs 6 Dec and 9 Dec evenings: NO MATCH (1 in 1)
   --wrong light video (26 Nov, before the log starts) vs 6 Dec and 9 Dec evenings: NO MATCH (1 in 2, 1 in 1)
@@ -124,7 +124,7 @@ def fake_log(path, t0, seconds, seed):
     with open(path, "w") as fh:
         fh.write("unix_time,frequency_hz,pulses,avg_pulse_width_us,status,d2_low_pct\n")
         for i in range(seconds):
-            fh.write(f"{t0 + i + 0.5:.3f},{f[i]:.4f},50,9300,OK,46\n")
+            fh.write(f"{t0 + i + 1.0:.3f},{f[i]:.4f},50,9300,OK,46\n")   # like the stations: stamped at the END of the second it averages
     return f
 
 
