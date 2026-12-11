@@ -50,8 +50,9 @@ log gives its start time.
 - **Recording check page:** `/check` on the server (signed-in users) runs a JavaScript port of
   `match.py` in the browser (`server/web/check-worker.js`); the file is never uploaded. Keep the
   two in step: a change to the matching in one belongs in the other, and `tools/parity_test.py`
-  must still pass. Both use the "1 in N" verdict. **Open:** with a log under about an hour, the
-  coincidence fit has too few stretches and can call a wrong day a MATCH (Karachi vs 28 Nov).
+  must still pass. Both use the "1 in N" verdict, which needs 24 stretches of 5 minutes besides the
+  answer (`MIN_STRETCHES`, about 2 h of usable log); with less it says NO VERDICT, because short logs
+  gave false MATCHes on wrong days. `/check` asks for the recording's length plus 2 h 15 min.
 - **Accounts:** people sign up at `/register` and wait for an admin to approve them in the explorer
   (Admin > Accounts). Built-in accounts in the WSGI file can't be changed from the site.
 - **Open handoff for Abdullah's Claude:** `docs/handoff/2026-12-10-mov-audio-and-ai.md` (port the

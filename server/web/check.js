@@ -5,7 +5,9 @@
 (function () {
 const $ = id => document.getElementById(id);
 const base = location.pathname.replace(/\/check\/?$/, '').replace(/\/$/, '');
-const PKT = 5 * 3600, FS = 8000, MIN_H = 1, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
+const PKT = 5 * 3600, FS = 8000, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
+// match.py needs 24 stretches of 5 min besides the answer for a verdict: 2 h 15 min of log on top of the recording
+const EXTRA_S = 2 * 3600 + 15 * 60;
 const LOG_START = Date.UTC(2026, 10, 26, 19) / 1000;   // 27 Nov 2026 00:00 PKT, the first day in isb-01's log
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad = n => String(n).padStart(2, '0');
@@ -18,7 +20,7 @@ const hm = u => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}`; };
 const hms = (u, tenths) => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}${tenths ? '.' + Math.floor(p.ms / 100) : ''}`; };
 const size = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const mmss = s => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
-const span = s => s >= 3600 ? (s / 3600).toFixed(s % 3600 ? 1 : 0) + ' h' : Math.round(s / 60) + ' min';
+const span = s => { const m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
 
 let file = null, audio = null, decoding = null, busy = false, preset = '3', lastR = null;
 
@@ -128,12 +130,13 @@ document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', (
 ['from', 'to'].forEach(id => $(id).addEventListener('input', () => { preset = ''; document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', 'false')); refresh(); }));
 $('station').addEventListener('change', refresh);
 
+function needS() { return Math.ceil(((audio ? audio.length / FS : 0) + EXTRA_S) / 900) * 900; }   // rounded up to 15 min
 function refresh() {
   const a = fromInput($('from').value), b = fromInput($('to').value), st = $('station').value;
   let msg = '', ok = !!file && !!audio && !busy;
   if (!file) { msg = 'Pick a file first.'; ok = false; }
   else if (!isFinite(a) || !isFinite(b) || b <= a) { msg = 'The window’s "to" has to be after its "from".'; ok = false; }
-  else if (b - a < MIN_H * 3600 - 60) { msg = `Search at least ${MIN_H} hour. In a shorter window a coincidence can look like a match.`; ok = false; }
+  else if (b - a < needS() - 60) { msg = `Search at least ${span(needS())}${audio ? ' for a recording this long' : ''}. A shorter window can’t tell a real fit from a coincidence.`; ok = false; }
   else if (b - a > MAX_H * 3600 + 60) { msg = `That window is ${span(b - a)}. The most we search at once is ${MAX_H} h.`; ok = false; }
   else if (!st) { msg = 'No station to compare with yet.'; ok = false; }
   else {
@@ -214,7 +217,7 @@ function show(r) {
   if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that a wrong time anywhere in this window fits this well by coincidence is ${o}.`;
   else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of a coincidence this good somewhere in the window is ${o}: strong, but short of a match (better than 1 in 1,000).`;
   else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but a coincidence this good has a chance of ${o}, so don’t rely on it. Compare it by hand in the explorer, or try a different window.`;
-  else if (v === 'NO VERDICT') say = 'This window is too short to tell a real fit from a coincidence. Search a longer stretch of log, at least about an hour.';
+  else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 15 minutes more than the recording.';
   else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
   if (hasTime(v) && lm) {
     const d = Math.abs(lm - (r.start + r.duration));

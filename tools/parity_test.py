@@ -6,7 +6,19 @@ they give the same verdict tier, start times within 0.1 s, and coincidence odds 
 Usage (from the repo root; needs numpy, scipy and node):
   python tools/parity_test.py --synthetic
   python tools/parity_test.py --case RECORDING LOG.csv[,MORE.csv] [--from 2026-11-28T07:00 --to 2026-11-28T09:00]
-  (--case can be given many times; RECORDING is .npy or anything ffmpeg reads)
+  python tools/parity_test.py --wrong RECORDING WRONG_DAY_LOG.csv     (must agree AND be neither MATCH nor LIKELY)
+  python tools/parity_test.py --short RECORDING SHORT_LOG.csv         (must agree AND be NO VERDICT)
+  (each option can be given many times; RECORDING is .npy or anything ffmpeg reads)
+
+Cases run for PR #6 (11 Dec 2026), all agree:
+  Karachi (6 Dec) vs isb-01 6 Dec 20:30-23:30: MATCH 22:03:32.4, better than 1 in a billion
+  --wrong Karachi vs isb-01 9 Dec 20:30-23:30: NO MATCH, 1 in 4
+  --short Karachi vs the 22-min 28 Nov log (was a false MATCH, 1 in 30 million): NO VERDICT
+  a1 piece (2 min from 37:47, 8 kHz wav) vs isb-01 28 Nov 05:51-10:00: MATCH 08:39:52.5, about 1 in 11,000
+    (09:00-10:00 that morning is the UPS inverter and is masked; with only 07:00-10:00 it is NO VERDICT)
+  --wrong a1 piece vs 6 Dec and 9 Dec evenings: NO MATCH (1 in 1)
+  --wrong light video (26 Nov, before the log starts) vs 6 Dec and 9 Dec evenings: NO MATCH (1 in 2, 1 in 1)
+  --wrong IMG_0398 vs 6 Dec evening: NO MATCH (1 in 3)
 
 Cases the 10 Dec handoff asks for (files on Ibrahim's laptop, not in the repo):
   an a1 two-minute piece vs the 28 Nov log (MATCH or LIKELY), the light video vs the 28 Nov log (NO MATCH),
@@ -129,32 +141,44 @@ def synthetic_cases(tmp):
     t0 = 1795800000                                   # 28 Nov 2026, early morning PKT
     right = os.path.join(tmp, "grid_a.csv"); wrong = os.path.join(tmp, "grid_b.csv")
     fa = fake_log(right, t0, 3 * 3600, 1); fake_log(wrong, t0, 3 * 3600, 2)
+    short = os.path.join(tmp, "grid_short.csv"); fake_log(short, t0 + 3700, 22 * 60, 5)
     cases = []
     for name, hum, log, seed in (("clear hum, right log", 0.004, right, 3), ("faint hum, right log", 0.0007, right, 4),
-                                 ("clear hum, wrong log", 0.004, wrong, 3)):
+                                 ("wrong: clear hum, wrong log", 0.004, wrong, 3)):
         npy = os.path.join(tmp, name.replace(" ", "_").replace(",", "") + ".npy")
         np.save(npy, fake_recording(fa, 4000.3, 180, hum, seed))
         cases.append((name, npy, [log], None, None))
-    return cases
+    return cases + [("short: clear hum, 22 min wrong log", os.path.join(tmp, "clear_hum_right_log.npy"), [short], None, None)]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--case", nargs=2, action="append", metavar=("RECORDING", "LOGS"), default=[])
+    ap.add_argument("--wrong", nargs=2, action="append", metavar=("RECORDING", "LOGS"), default=[],
+                    help="recording vs a log from the wrong day: must not be MATCH or LIKELY")
+    ap.add_argument("--short", nargs=2, action="append", metavar=("RECORDING", "LOGS"), default=[],
+                    help="recording vs a log too short to judge coincidence: must be NO VERDICT")
     ap.add_argument("--from", dest="t_from"); ap.add_argument("--to", dest="t_to")
     a = ap.parse_args()
     tmp = tempfile.mkdtemp()
     cases = synthetic_cases(tmp) if a.synthetic else []
-    for rec, logs in a.case:
-        cases.append((os.path.basename(rec), rec, logs.split(","), a.t_from, a.t_to))
+    for kind, items in (("", a.case), ("wrong", a.wrong), ("short", a.short)):
+        for rec, logs in items:
+            cases.append(((kind + ": " if kind else "") + os.path.basename(rec), rec, logs.split(","), a.t_from, a.t_to))
     if not cases:
         ap.error("give --synthetic and/or --case")
     failed = 0
     for name, rec, logs, t_from, t_to in cases:
         audio = load_audio(rec)
         npy = os.path.join(tmp, "case.npy"); np.save(npy, audio)
-        ok, line = compare(name, run_python(npy, logs, t_from, t_to), run_js(audio, logs, t_from, t_to, tmp))
+        py, js = run_python(npy, logs, t_from, t_to), run_js(audio, logs, t_from, t_to, tmp)
+        ok, line = compare(name, py, js)
+        tiers = {tier(r["verdict"]) for r in (py, js) if "verdict" in r}
+        if name.startswith("wrong: ") and tiers & {"MATCH", "LIKELY"}:
+            ok, line = False, line + "  <- wrong day must not be MATCH or LIKELY"
+        if name.startswith("short: ") and tiers != {"NO VERDICT"}:
+            ok, line = False, line + "  <- short log must be NO VERDICT"
         print(("PASS " if ok else "FAIL ") + name + ": " + line)
         failed += not ok
     print(f"\n{len(cases) - failed} of {len(cases)} cases agree")

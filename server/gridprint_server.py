@@ -3332,7 +3332,7 @@ body{min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(24
   </div>
   <ol class="how">
    <li><span><b>Pick a file.</b> It's read on this device and never uploaded.</span></li>
-   <li><span><b>Say roughly when.</b> A window of 1 to 12 hours.</span></li>
+   <li><span><b>Say roughly when.</b> A window of about 2.5 to 12 hours.</span></li>
    <li><span><b>Get the start time</b>, with how sure we are.</span></li>
   </ol>
  </section>
@@ -3395,7 +3395,7 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
    <label class="f">To (PKT)<input type="datetime-local" id="to" step="60"></label>
   </div>
   <div class="presets" role="group" aria-label="Quick windows">
-   <button class="chipb" type="button" data-w="1">1 h around file date</button>
+   <button class="chipb" type="button" data-w="1.5">1.5 h around file date</button>
    <button class="chipb" type="button" data-w="3" aria-pressed="true">3 h around file date</button>
    <button class="chipb" type="button" data-w="6">6 h around file date</button>
    <button class="chipb" type="button" data-w="last12">Last 12 hours</button>
@@ -3495,7 +3495,9 @@ CHECK_JS = r'''// GridPrint recording check: page logic. Reads the file in the b
 (function () {
 const $ = id => document.getElementById(id);
 const base = location.pathname.replace(/\/check\/?$/, '').replace(/\/$/, '');
-const PKT = 5 * 3600, FS = 8000, MIN_H = 1, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
+const PKT = 5 * 3600, FS = 8000, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
+// match.py needs 24 stretches of 5 min besides the answer for a verdict: 2 h 15 min of log on top of the recording
+const EXTRA_S = 2 * 3600 + 15 * 60;
 const LOG_START = Date.UTC(2026, 10, 26, 19) / 1000;   // 27 Nov 2026 00:00 PKT, the first day in isb-01's log
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad = n => String(n).padStart(2, '0');
@@ -3508,7 +3510,7 @@ const hm = u => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}`; };
 const hms = (u, tenths) => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}${tenths ? '.' + Math.floor(p.ms / 100) : ''}`; };
 const size = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const mmss = s => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
-const span = s => s >= 3600 ? (s / 3600).toFixed(s % 3600 ? 1 : 0) + ' h' : Math.round(s / 60) + ' min';
+const span = s => { const m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
 
 let file = null, audio = null, decoding = null, busy = false, preset = '3', lastR = null;
 
@@ -3618,12 +3620,13 @@ document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', (
 ['from', 'to'].forEach(id => $(id).addEventListener('input', () => { preset = ''; document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', 'false')); refresh(); }));
 $('station').addEventListener('change', refresh);
 
+function needS() { return Math.ceil(((audio ? audio.length / FS : 0) + EXTRA_S) / 900) * 900; }   // rounded up to 15 min
 function refresh() {
   const a = fromInput($('from').value), b = fromInput($('to').value), st = $('station').value;
   let msg = '', ok = !!file && !!audio && !busy;
   if (!file) { msg = 'Pick a file first.'; ok = false; }
   else if (!isFinite(a) || !isFinite(b) || b <= a) { msg = 'The window’s "to" has to be after its "from".'; ok = false; }
-  else if (b - a < MIN_H * 3600 - 60) { msg = `Search at least ${MIN_H} hour. In a shorter window a coincidence can look like a match.`; ok = false; }
+  else if (b - a < needS() - 60) { msg = `Search at least ${span(needS())}${audio ? ' for a recording this long' : ''}. A shorter window can’t tell a real fit from a coincidence.`; ok = false; }
   else if (b - a > MAX_H * 3600 + 60) { msg = `That window is ${span(b - a)}. The most we search at once is ${MAX_H} h.`; ok = false; }
   else if (!st) { msg = 'No station to compare with yet.'; ok = false; }
   else {
@@ -3704,7 +3707,7 @@ function show(r) {
   if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that a wrong time anywhere in this window fits this well by coincidence is ${o}.`;
   else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of a coincidence this good somewhere in the window is ${o}: strong, but short of a match (better than 1 in 1,000).`;
   else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but a coincidence this good has a chance of ${o}, so don’t rely on it. Compare it by hand in the explorer, or try a different window.`;
-  else if (v === 'NO VERDICT') say = 'This window is too short to tell a real fit from a coincidence. Search a longer stretch of log, at least about an hour.';
+  else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 15 minutes more than the recording.';
   else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
   if (hasTime(v) && lm) {
     const d = Math.abs(lm - (r.start + r.duration));
@@ -3786,7 +3789,8 @@ const FS = 8000, FB = 20;            // input rate; samples per second after shi
 const COARSE_BLOCKS = 48;
 // verdict tiers by the chance of a coincidence ("1 in N"), same as match.py VERDICTS
 const VERDICTS = [[1e-3, 'MATCH'], [1e-2, 'LIKELY'], [5e-2, 'POSSIBLE']];
-const NULL_WINDOW = 300, NULL_SKIP = 60;   // seconds per stretch of wrong times; seconds left out either side of the best
+const NULL_WINDOW = 300, NULL_SKIP = 60;   // seconds per stretch of wrong times (never shrunk); seconds left out either side of the best
+const MIN_STRETCHES = 24;                  // stretches needed for a verdict (about 2 hours of usable log), as in match.py
 
 // ---------- FFT (iterative radix-2, in place, complex as two Float64Arrays) ----------
 const twCache = new Map();
@@ -3996,7 +4000,7 @@ function run(msg, post) {
   // coincidence. Best score per stretch of W wrong seconds, Gumbel fitted by moments, scaled to the number of
   // stretches searched (the more hours searched, the more chances a coincidence gets).
   let okSum = 0; for (let i = 0; i < k; i++) okSum += ok[i];
-  const W = Math.max(Math.min(NULL_WINDOW, Math.floor(okSum / 20)), 60), maxima = [];
+  const W = NULL_WINDOW, maxima = [];
   for (let s0 = 0; s0 + W <= k; s0 += W) {
     if (Math.abs(s0 + W / 2 - best) < W / 2 + NULL_SKIP) continue;
     let m = -Infinity, fin = 0;
@@ -4004,7 +4008,7 @@ function run(msg, post) {
     if (fin / W > 0.5) maxima.push(m);
   }
   let chance = NaN;
-  if (maxima.length >= 8) {
+  if (maxima.length >= MIN_STRETCHES) {
     const n = maxima.length, mean = maxima.reduce((a, b) => a + b, 0) / n;
     const sd = Math.sqrt(maxima.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
     const beta = Math.max(sd * Math.sqrt(6) / Math.PI, 1e-9), mu = mean - 0.5772 * beta;

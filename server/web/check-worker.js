@@ -9,7 +9,8 @@ const FS = 8000, FB = 20;            // input rate; samples per second after shi
 const COARSE_BLOCKS = 48;
 // verdict tiers by the chance of a coincidence ("1 in N"), same as match.py VERDICTS
 const VERDICTS = [[1e-3, 'MATCH'], [1e-2, 'LIKELY'], [5e-2, 'POSSIBLE']];
-const NULL_WINDOW = 300, NULL_SKIP = 60;   // seconds per stretch of wrong times; seconds left out either side of the best
+const NULL_WINDOW = 300, NULL_SKIP = 60;   // seconds per stretch of wrong times (never shrunk); seconds left out either side of the best
+const MIN_STRETCHES = 24;                  // stretches needed for a verdict (about 2 hours of usable log), as in match.py
 
 // ---------- FFT (iterative radix-2, in place, complex as two Float64Arrays) ----------
 const twCache = new Map();
@@ -219,7 +220,7 @@ function run(msg, post) {
   // coincidence. Best score per stretch of W wrong seconds, Gumbel fitted by moments, scaled to the number of
   // stretches searched (the more hours searched, the more chances a coincidence gets).
   let okSum = 0; for (let i = 0; i < k; i++) okSum += ok[i];
-  const W = Math.max(Math.min(NULL_WINDOW, Math.floor(okSum / 20)), 60), maxima = [];
+  const W = NULL_WINDOW, maxima = [];
   for (let s0 = 0; s0 + W <= k; s0 += W) {
     if (Math.abs(s0 + W / 2 - best) < W / 2 + NULL_SKIP) continue;
     let m = -Infinity, fin = 0;
@@ -227,7 +228,7 @@ function run(msg, post) {
     if (fin / W > 0.5) maxima.push(m);
   }
   let chance = NaN;
-  if (maxima.length >= 8) {
+  if (maxima.length >= MIN_STRETCHES) {
     const n = maxima.length, mean = maxima.reduce((a, b) => a + b, 0) / n;
     const sd = Math.sqrt(maxima.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
     const beta = Math.max(sd * Math.sqrt(6) / Math.PI, 1e-9), mu = mean - 0.5772 * beta;
