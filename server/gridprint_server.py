@@ -3952,6 +3952,7 @@ function show(r) {
   let say;
   if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that a wrong time anywhere in this window fits this well by coincidence is ${o}.`;
   else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of a coincidence this good somewhere in the window is ${o}: strong, but short of a match (better than 1 in 1,000).`;
+  else if (v === 'POSSIBLE' && r.toneCapped) say = `The best fit is ${hms(r.start)} PKT on ${day(r.start)} (${o}), but a steady hum fits this recording as well as the grid does, so it can’t be trusted. This often happens with recordings made during a power cut, when the hum comes from a UPS or inverter. Compare it by hand in the explorer.`;
   else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but a coincidence this good has a chance of ${o}, so don’t rely on it. Compare it by hand in the explorer, or try a different window.`;
   else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 10 minutes more than the recording.';
   else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
@@ -4038,7 +4039,9 @@ const VERDICTS = [[1e-3, 'MATCH'], [1e-2, 'LIKELY'], [5e-2, 'POSSIBLE']];
 const NULL_WINDOW = 300, NULL_SKIP = 60;   // seconds per stretch of wrong times (never shrunk); seconds left out either side of the best
 // each reading is the average over the second BEFORE its timestamp (both stations), as in match.py READING_LAG
 const READING_LAG = 0.5;
-const MIN_STRETCHES = 24;                  // stretches needed for a verdict (about 2 hours of usable log), as in match.py
+const MIN_STRETCHES = 24;
+// the fit must show the grid's wobble, not just a steady hum (power-cut recordings: flat UPS/inverter hum), as in match.py
+const TONE_MIN = 1.0, TONE_BLOCK_S = 30;                  // stretches needed for a verdict (about 2 hours of usable log), as in match.py
 
 // ---------- FFT (iterative radix-2, in place, complex as two Float64Arrays) ----------
 const twCache = new Map();
@@ -4178,6 +4181,29 @@ function humLine(audio, h) {
 // ---------- the search (match.py block_scores + main) ----------
 function median(a) { const s = Float64Array.from(a).sort(); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 
+// share of hum the grid prediction explains / share the best single steady tone explains, over lines and blocks
+function gridOverTone(lines, Es, hs, lag, B) {
+  const N = pow2(16 * B), re = new Float64Array(N), im = new Float64Array(N);
+  let g = 0, t = 0;
+  for (const h of hs) {
+    const z = lines[h], E = Es[h], nb = Math.floor(z.n / B);
+    for (let b = 0; b < nb; b++) {
+      let en = 1e-20, dr = 0, di = 0;
+      re.fill(0); im.fill(0);
+      for (let q = 0; q < B; q++) {
+        const r = z.re[b * B + q], i = z.im[b * B + q], er = E.re[lag + b * B + q], ei = E.im[lag + b * B + q];
+        en += r * r + i * i; dr += r * er + i * ei; di += r * ei - i * er; re[q] = r; im[q] = i;
+      }
+      en *= B; g += (dr * dr + di * di) / en;
+      fft(re, im, false);
+      let mx = 0;
+      for (let k = 0; k < N; k++) { const f = (k < N / 2 ? k : k - N) * FB / N; if (Math.abs(f) <= 0.7 * h) { const p = re[k] * re[k] + im[k] * im[k]; if (p > mx) mx = p; } }
+      t += mx / en;
+    }
+  }
+  return t > 0 ? g / t : 0;
+}
+
 function run(msg, post) {
   const hs = msg.harmonics || [1, 2, 3, 4, 5, 6, 7, 8];
   post({ type: 'progress', stage: 'log', p: 0 });
@@ -4285,6 +4311,11 @@ function run(msg, post) {
       perBlock[b] += wl[h] * (dr * dr + di * di) / (B * en) / wsum;
     }
   });
+  // is it the grid, or just a steady hum? (match.py grid_over_tone)
+  const toneLines = hs.filter(h => curves[h][lag] >= 3);
+  const tone = toneLines.length ? gridOverTone(lines, Es, toneLines, lag, Math.max(2, Math.min(TONE_BLOCK_S, Math.floor(dur / 2))) * FB) : 0;
+  let toneCapped = false;
+  if (toneLines.length && tone < TONE_MIN && (verdict === 'MATCH' || verdict === 'LIKELY')) { verdict = 'POSSIBLE'; toneCapped = true; }
   const step = Math.max(1, Math.round(30 / BLOCK_S)), trace = [];
   for (let i = 0; i < nBlocks; i += step) { let s = 0, c = 0; for (let q = i; q < Math.min(nBlocks, i + step); q++) { s += perBlock[q]; c++; } trace.push(s / c); }
   const Z = S.map(v => isFinite(v) ? v : 0);
@@ -4294,7 +4325,7 @@ function run(msg, post) {
   for (let i = 0; i < pts; i++) { const a = Math.floor(i * k / pts), b = Math.max(a + 1, Math.floor((i + 1) * k / pts)); let m = -Infinity; for (let q = a; q < b; q++) m = Math.max(m, Z[q]); curve.push(+m.toFixed(2)); }
 
   return {
-    verdict, chance, start: log.s0 + lag / FB, strength: sBest, secondStart: log.s0 + Math.max(0, second), secondStrength: s2,
+    verdict, chance, tone, toneCapped, start: log.s0 + lag / FB, strength: sBest, secondStart: log.s0 + Math.max(0, second), secondStrength: s2,
     lock: perBlock.reduce((a, b) => a + b, 0) / Math.max(1, nBlocks), trace, traceStep: step * BLOCK_S,
     used: carrying, duration: dur, logStart: log.s0, logSeconds: log.n, usable, curve, curveSeconds: k
   };
