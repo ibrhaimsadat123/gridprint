@@ -6,6 +6,8 @@
 const $ = id => document.getElementById(id);
 const base = location.pathname.replace(/\/check\/?$/, '').replace(/\/$/, '');
 const PKT = 5 * 3600, FS = 8000, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
+// match.py needs 24 stretches of 5 min besides the answer for a verdict: 2 h 15 min of log on top of the recording
+const EXTRA_S = 2 * 3600 + 15 * 60;
 const LOG_START = Date.UTC(2026, 10, 26, 19) / 1000;   // 27 Nov 2026 00:00 PKT, the first day in isb-01's log
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad = n => String(n).padStart(2, '0');
@@ -18,7 +20,7 @@ const hm = u => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}`; };
 const hms = (u, tenths) => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}:${pad(p.s)}${tenths ? '.' + Math.floor(p.ms / 100) : ''}`; };
 const size = b => b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB';
 const mmss = s => `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}`;
-const span = s => s >= 3600 ? (s / 3600).toFixed(s % 3600 ? 1 : 0) + ' h' : Math.round(s / 60) + ' min';
+const span = s => { const m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
 
 let file = null, audio = null, decoding = null, busy = false, preset = '3', lastR = null;
 
@@ -128,11 +130,13 @@ document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', (
 ['from', 'to'].forEach(id => $(id).addEventListener('input', () => { preset = ''; document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', 'false')); refresh(); }));
 $('station').addEventListener('change', refresh);
 
+function needS() { return Math.ceil(((audio ? audio.length / FS : 0) + EXTRA_S) / 900) * 900; }   // rounded up to 15 min
 function refresh() {
   const a = fromInput($('from').value), b = fromInput($('to').value), st = $('station').value;
   let msg = '', ok = !!file && !!audio && !busy;
   if (!file) { msg = 'Pick a file first.'; ok = false; }
   else if (!isFinite(a) || !isFinite(b) || b <= a) { msg = 'The window’s "to" has to be after its "from".'; ok = false; }
+  else if (b - a < needS() - 60) { msg = `Search at least ${span(needS())}${audio ? ' for a recording this long' : ''}. A shorter window can’t tell a real fit from a coincidence.`; ok = false; }
   else if (b - a > MAX_H * 3600 + 60) { msg = `That window is ${span(b - a)}. The most we search at once is ${MAX_H} h.`; ok = false; }
   else if (!st) { msg = 'No station to compare with yet.'; ok = false; }
   else {
@@ -196,28 +200,34 @@ $('run').addEventListener('click', async () => {
 });
 
 // ---------- the result ----------
+function odds(c) { return !isFinite(c) ? 'unknown' : c < 1e-9 ? 'better than 1 in a billion' : '1 in ' + Math.round(1 / c).toLocaleString('en-US'); }
+const CHIP = { 'MATCH': 'Match', 'LIKELY': 'Likely', 'POSSIBLE': 'Possible, check by hand', 'NO MATCH': 'No match', 'NO VERDICT': 'No verdict' };
+const hasTime = v => v === 'MATCH' || v === 'LIKELY' || v === 'POSSIBLE';
 function show(r) {
   lastR = r;
-  const v = r.verdict, cls = v === 'MATCH' ? 'm' : v === 'POSSIBLE' ? 'p' : 'n';
+  const v = r.verdict, cls = v === 'MATCH' ? 'm' : hasTime(v) ? 'p' : 'n';
   const res = $('res'); res.classList.remove('m', 'p', 'n'); res.classList.add(cls);
-  $('chip').textContent = v === 'MATCH' ? 'Match' : v === 'POSSIBLE' ? 'Possible, check by hand' : 'No match';
+  $('chip').textContent = CHIP[v] || v;
   const when = $('when'); when.textContent = '';
-  if (v === 'NO MATCH') when.append('Can’t tell');
+  if (!hasTime(v)) when.append('Can’t tell');
   else { when.append(hms(r.start, true) + ' PKT'); const sm = document.createElement('small'); sm.textContent = `${day(r.start)}: when the recording started`; when.appendChild(sm); }
   const lm = file && file.lastModified ? file.lastModified / 1000 : null;
+  const o = odds(r.chance), lit = hasTime(v) ? r.used : [];   // lines at a random wrong time mean nothing
   let say;
-  if (v === 'MATCH') say = `The hum in this recording fits the grid at one moment only. It started at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second, and ${r.agree.length} separate hum lines agree on it.`;
-  else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but it doesn’t stand out enough to be sure${r.agree.length < 2 ? ': only one hum line points there' : ''}. Compare it by hand in the explorer, or try a different window.`;
-  else say = 'No grid hum in this recording fit anything in the window. That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.';
-  if (v !== 'NO MATCH' && lm) {
+  if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that a wrong time anywhere in this window fits this well by coincidence is ${o}.`;
+  else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of a coincidence this good somewhere in the window is ${o}: strong, but short of a match (better than 1 in 1,000).`;
+  else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but a coincidence this good has a chance of ${o}, so don’t rely on it. Compare it by hand in the explorer, or try a different window.`;
+  else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 15 minutes more than the recording.';
+  else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
+  if (hasTime(v) && lm) {
     const d = Math.abs(lm - (r.start + r.duration));
     if (d > 120) { const away = d < 7200 ? Math.round(d / 60) + ' minutes' : d < 172800 ? Math.round(d / 3600) + ' hours' : Math.round(d / 86400) + ' days'; say += ` The file’s own date is ${away} away from that, which is normal for copied or forwarded files.`; }
   }
   $('say').textContent = say;
-  $('agree').innerHTML = HS.map(h => `<span class="${r.agree.includes(h * 50) ? 'on' : ''}">${h * 50} Hz</span>`).join('');
-  $('st1').textContent = r.strength.toFixed(1);
-  $('st2').textContent = isFinite(r.margin) && r.margin < 100 ? r.margin.toFixed(2) + 'x' : 'n/a';
-  $('st3').textContent = String(r.agree.length);
+  $('agree').innerHTML = HS.map(h => `<span class="${lit.includes(h * 50) ? 'on' : ''}">${h * 50} Hz</span>`).join('');
+  $('st1').textContent = o.replace('better than ', '< ');
+  $('st2').textContent = r.strength.toFixed(1);
+  $('st3').textContent = hasTime(v) ? String(lit.length) : 'n/a';
   $('st4').textContent = Math.round(r.lock * 100) + '%';
   res.classList.add('on');
   drawCurve();
@@ -238,8 +248,7 @@ function drawCurve() {
   const col = getComputedStyle($('res')).getPropertyValue('--rc').trim() || '#F2A23A';
   g.font = '11px "IBM Plex Sans", sans-serif'; g.fillStyle = '#8494B2'; g.strokeStyle = 'rgba(132,148,178,.16)'; g.lineWidth = 1;
   g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(W - R, Y(0)); g.stroke();
-  g.setLineDash([4, 4]); g.strokeStyle = 'rgba(61,214,140,.55)'; g.beginPath(); g.moveTo(L, Y(8)); g.lineTo(W - R, Y(8)); g.stroke(); g.setLineDash([]);
-  g.fillText('8', 10, Y(8) + 4); g.fillText('0', 10, Y(0) + 4);
+  g.fillText('0', 10, Y(0) + 4);
   const ticks = W < 520 ? 3 : 6;
   for (let i = 0; i <= ticks; i++) { const t = sp * i / ticks, x = X(t); g.fillText(hm(r.logStart + t), Math.min(W - R - 30, Math.max(L, x - 14)), H - 6); }
   // area under the curve, then the line
@@ -249,7 +258,7 @@ function drawCurve() {
   g.lineTo(X((n - 1) * r.curveSeconds / n), Y(0)); g.closePath(); g.fillStyle = grad; g.fill();
   g.strokeStyle = '#F2A23A'; g.lineWidth = 1.4; g.beginPath();
   c.forEach((z, i) => { const x = X(i * r.curveSeconds / n), y = Y(z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
-  if (r.verdict !== 'NO MATCH') {
+  if (hasTime(r.verdict)) {
     const bx = X(r.start - r.logStart), by = Y(r.strength);
     g.fillStyle = col; g.beginPath(); g.arc(bx, by, 5.5, 0, 7); g.fill();
     g.strokeStyle = col; g.globalAlpha = .4; g.beginPath(); g.arc(bx, by, 10, 0, 7); g.stroke(); g.globalAlpha = 1;
@@ -262,9 +271,9 @@ new ResizeObserver(() => drawCurve()).observe($('fig'));
 // ---------- copy and reset ----------
 $('copy').addEventListener('click', async () => {
   const r = lastR; if (!r) return;
-  const t = r.verdict === 'NO MATCH'
-    ? `GridPrint: no match for "${file ? file.name : 'recording'}" in ${$('station').value}'s log (${$('summary').textContent})`
-    : `GridPrint: "${file ? file.name : 'recording'}" started at ${hms(r.start, true)} PKT on ${day(r.start)} (${r.verdict}, strength ${r.strength.toFixed(1)}, ${r.agree.length} hum lines agree, station ${$('station').value})`;
+  const t = !hasTime(r.verdict)
+    ? `GridPrint: ${r.verdict === 'NO VERDICT' ? 'no verdict (window too short)' : 'no match'} for "${file ? file.name : 'recording'}" in ${$('station').value}'s log (${$('summary').textContent})`
+    : `GridPrint: "${file ? file.name : 'recording'}" started at ${hms(r.start, true)} PKT on ${day(r.start)} (${r.verdict}, coincidence ${odds(r.chance)}, station ${$('station').value})`;
   try { await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; }
   catch (e) { $('copy').textContent = 'Copy blocked'; }
   setTimeout(() => { $('copy').textContent = 'Copy result'; }, 1600);

@@ -34,8 +34,10 @@ COARSE_BLOCKS = 48  # quietest blocks per hum line used in the search (speed)
 VERDICTS = [(1e-3, "MATCH"),                       # better than 1 in 1,000
             (1e-2, "LIKELY"),                      # 1 in 100 to 1 in 1,000
             (5e-2, "POSSIBLE (check by hand)")]    # 1 in 20 to 1 in 100; otherwise NO MATCH
-NULL_WINDOW = 300   # seconds per stretch of wrong times used to measure coincidence
+NULL_WINDOW = 300   # seconds per stretch of wrong times used to measure coincidence (always; never shrunk)
 NULL_SKIP = 60      # seconds either side of the best time left out of that measurement
+MIN_STRETCHES = 24  # stretches needed to judge coincidence (about 2 hours of usable log). With fewer, the
+                    # fit rests on too few maxima: a1 pieces vs 22 min of a wrong day gave 7 false MATCH in 15
 PKT = dt.timezone(dt.timedelta(hours=5))
 
 
@@ -217,7 +219,11 @@ def main():
     # Tested Dec 2026 (63 cases): real a1 times came out between 1 in 170 and far beyond 1 in a billion;
     # 45 recordings that can't match (incl. 36 strong-hum a1 pieces against other days) were spread like
     # honest odds, none better than 1 in 45.
-    W = max(min(NULL_WINDOW, int(ok.sum() // 20)), 60)  # wrong times decorrelate within one block shift, whatever the clip length
+    # Stretches are always NULL_WINDOW long, and a verdict needs MIN_STRETCHES of them (Dec 11 fix): with
+    # shorter stretches from a short log, a1 pieces vs wrong days gave false MATCHes (7 of 15 at 22 min,
+    # 1 of 15 at 1 hour, 0 of 15 at 2 hours). Note: the stretches next to the best time don't count, so
+    # an exactly 2 hour log gives 21 and no verdict; it takes about 2 h 15 min plus the recording.
+    W = NULL_WINDOW
     maxima = []
     for s0 in range(0, k - W + 1, W):
         if abs(s0 + W / 2 - best) < W / 2 + NULL_SKIP:
@@ -225,7 +231,7 @@ def main():
         seg = S[s0:s0 + W]; fin = np.isfinite(seg)
         if fin.mean() > 0.5:
             maxima.append(seg[fin].max())
-    if len(maxima) >= 8:
+    if len(maxima) >= MIN_STRETCHES:
         mx = np.array(maxima)
         beta = max(mx.std(ddof=1) * np.sqrt(6) / np.pi, 1e-9); mu = mx.mean() - 0.5772 * beta
         n_windows = ok.sum() / W
@@ -235,7 +241,7 @@ def main():
         chance = float("nan")                          # too little log to judge coincidence
     verdict = next((name for lim, name in VERDICTS if chance < lim), "NO MATCH")
     if not np.isfinite(chance):
-        verdict = "NO VERDICT (search a longer stretch of log, at least about an hour)"
+        verdict = "NO VERDICT (search at least 2 hours of station log)"
 
     # Which hum lines carry it, and how much of the hum band follows the grid, block by block
     used = [h for h in hs if curves[h][lag] >= 3]
