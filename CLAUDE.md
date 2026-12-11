@@ -49,8 +49,9 @@ log gives its start time.
   Next: 20 to 30 varied real clips to check these odds beyond the a1 recording.
 - **Recording check page:** `/check` on the server (signed-in users) runs a JavaScript port of
   `match.py` in the browser (`server/web/check-worker.js`); the file is never uploaded. Keep the
-  two in step: a change to the matching in one belongs in the other. **Open:** `check-worker.js`
-  still uses the old two-hum-lines rule; it needs the "1 in N" verdict from `match.py` (PR #3).
+  two in step: a change to the matching in one belongs in the other, and `tools/parity_test.py`
+  must still pass. Both use the "1 in N" verdict. **Open:** with a log under about an hour, the
+  coincidence fit has too few stretches and can call a wrong day a MATCH (Karachi vs 28 Nov).
 - **Accounts:** people sign up at `/register` and wait for an admin to approve them in the explorer
   (Admin > Accounts). Built-in accounts in the WSGI file can't be changed from the site.
 - **Open handoff for Abdullah's Claude:** `docs/handoff/2026-12-10-mov-audio-and-ai.md` (port the
