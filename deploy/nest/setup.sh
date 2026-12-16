@@ -1,17 +1,25 @@
 #!/usr/bin/env bash
-# GridPrint: move from PythonAnywhere to Hack Club Nest. Run ON NEST, after `ssh <you>@hackclub.app`:
+# GridPrint: move from PythonAnywhere to Hack Club Nest (new Nest: your own Debian container, you are root).
+# Run ON NEST, after `ssh <you>@hackclub.app`:
+#   apt-get update && apt-get install -y curl
 #   curl -fsSL https://raw.githubusercontent.com/ibrhaimsadat123/gridprint/master/deploy/nest/setup.sh | bash
-# Safe to run again. It asks for your PythonAnywhere password once (to copy the data); nothing secret is printed.
+# Safe to run again. It asks for your PythonAnywhere password (to copy the data); nothing secret is printed.
 set -euo pipefail
 PA=ibrahimsadat123@ssh.pythonanywhere.com
 WSGI=/var/www/ibrahimsadat123_pythonanywhere_com_wsgi.py
-DOMAIN="gridprint.$USER.hackclub.app"
+PORT=8080
 REPO="$HOME/gridprint"
 
-echo "== 1/6 code"
-if [ -d "$REPO/.git" ]; then git -C "$REPO" pull -q; else git clone -q https://github.com/ibrhaimsadat123/gridprint "$REPO"; fi
+echo "== 1/5 tools"
+export DEBIAN_FRONTEND=noninteractive
+apt-get install -y -qq git rsync python3 openssh-client ca-certificates >/dev/null
+echo "ok"
 
-echo "== 2/6 data, accounts and secrets from PythonAnywhere (type your PythonAnywhere password if asked)"
+echo "== 2/5 code"
+if [ -d "$REPO/.git" ]; then git -C "$REPO" pull -q; else git clone -q https://github.com/ibrhaimsadat123/gridprint "$REPO"; fi
+echo "ok"
+
+echo "== 3/5 data, accounts and secrets from PythonAnywhere (type your PythonAnywhere password when asked)"
 if [ "${SKIP_COPY:-}" != "1" ]; then
   mkdir -p "$HOME/gp-import"; chmod 700 "$HOME/gp-import"
   rsync -a --info=stats1 "$PA:gridprint-data" "$PA:gridprint-auth" "$PA:$WSGI" "$HOME/gp-import/"
@@ -21,45 +29,30 @@ if [ "${SKIP_COPY:-}" != "1" ]; then
   python3 "$REPO/deploy/nest/import_env.py" "$HOME/gp-import/$(basename $WSGI)"
 fi
 
-echo "== 3/6 port"
-PORT=$(cat "$HOME/.config/gridprint/port" 2>/dev/null || true)
-if [ -z "$PORT" ]; then
-  PORT=$(nest get_port 2>/dev/null | grep -oE '[0-9]{4,5}' | head -1 || true)
-  [ -z "$PORT" ] && PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
-  echo "$PORT" > "$HOME/.config/gridprint/port"
-fi
-echo "port $PORT"
-
-echo "== 4/6 service"
-mkdir -p "$HOME/.config/systemd/user"
-cat > "$HOME/.config/systemd/user/gridprint.service" <<UNIT
+echo "== 4/5 service"
+cat > /etc/systemd/system/gridprint.service <<UNIT
 [Unit]
 Description=GridPrint server
-After=network.target
+After=network-online.target
 
 [Service]
 Environment=PORT=$PORT
+Environment=GRIDPRINT_BIND=0.0.0.0
+Environment=HOME=$HOME
 ExecStart=/usr/bin/python3 $REPO/deploy/nest/run.py
 Restart=always
 RestartSec=3
 
 [Install]
-WantedBy=default.target
+WantedBy=multi-user.target
 UNIT
-systemctl --user daemon-reload
-systemctl --user enable -q gridprint
-systemctl --user restart gridprint
+systemctl daemon-reload
+systemctl enable -q gridprint
+systemctl restart gridprint
 
-echo "== 5/6 web address $DOMAIN"
-if ! grep -q "$DOMAIN" "$HOME/Caddyfile" 2>/dev/null; then
-  nest caddy add "$DOMAIN" --proxy "localhost:$PORT" || { echo "!! nest caddy add failed; send this output to Claude"; exit 1; }
-fi
-systemctl --user reload caddy || systemctl --user restart caddy
-
-echo "== 6/6 check"
+echo "== 5/5 check"
 sleep 3
-systemctl --user is-active gridprint
-curl -s -o /dev/null -w "local  /gridprint/login -> %{http_code}\n" "http://127.0.0.1:$PORT/gridprint/login"
-curl -s -o /dev/null -w "public /gridprint/login -> %{http_code}\n" "https://$DOMAIN/gridprint/login" || true
-echo "Done. Site: https://$DOMAIN/gridprint"
-echo "Stations still send to PythonAnywhere until their firmware points here. Run SKIP_COPY=0 again just before switching to copy the newest readings."
+systemctl is-active gridprint
+curl -s -o /dev/null -w "GridPrint answers on port $PORT -> %{http_code} (200 is good)\n" "http://127.0.0.1:$PORT/gridprint/login"
+echo
+echo "Last step, in the browser: dashboard.hackclub.app > Domains > add  gridprint.$(hostname).hackclub.app  with Target Port $PORT"

@@ -1978,14 +1978,32 @@ def application(environ, start_response):
     return [r.body]
 
 
+def _via_proxy(peer):
+    """True when the request came through a reverse proxy on a private network or this machine
+    (Caddy on old Nest, the dashboard proxy on new Nest). Only then are X-Forwarded-* headers used."""
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(peer.split("%")[0])
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_private
+
+
 def client_ip(peer, hdrs):
-    """Real client address. Behind a reverse proxy on the same machine (Caddy on Nest) every request comes
-    from 127.0.0.1; Caddy then puts the real address last in X-Forwarded-For. Only trusted from localhost."""
-    if peer in ("127.0.0.1", "::1"):
-        fwd = (hdrs.get("x-forwarded-for") or "").split(",")[-1].strip()
+    """Real client address: behind a proxy, the first X-Forwarded-For entry; otherwise the peer."""
+    if _via_proxy(peer):
+        fwd = (hdrs.get("x-forwarded-for") or "").split(",")[0].strip()
         if fwd:
             return fwd
     return peer
+
+
+def client_host(peer, hdrs):
+    """Host the visitor typed. New Nest's proxy rewrites Host to the container address and puts the
+    real one in X-Forwarded-Host; the same-origin check on POSTs needs the real one."""
+    if _via_proxy(peer) and hdrs.get("x-forwarded-host"):
+        return hdrs["x-forwarded-host"]
+    return hdrs.get("host", "")
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2004,7 +2022,7 @@ class Handler(BaseHTTPRequestHandler):
             body = self.rfile.read(n) if 0 < n <= cap else b""
         hdrs = {k.lower(): v for k, v in self.headers.items()}
         req = {"method": method, "path": url.path, "query": parse_qs(url.query, max_num_fields=20), "headers": hdrs,
-               "cookies": parse_cookies(hdrs.get("cookie")), "body": body, "host": hdrs.get("host", ""),
+               "cookies": parse_cookies(hdrs.get("cookie")), "body": body, "host": client_host(self.client_address[0], hdrs),
                "ip": client_ip(self.client_address[0], hdrs)}
         try:
             r = route(req)
@@ -5038,4 +5056,4 @@ if __name__ == "__main__":
         raise SystemExit("Set GRIDPRINT_TOKEN first")
     start()
     print(f"GridPrint server on port {PORT}, data in {DATA}, {len(USERS)} users")
-    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+    ThreadingHTTPServer((os.environ.get("GRIDPRINT_BIND", "127.0.0.1"), PORT), Handler).serve_forever()

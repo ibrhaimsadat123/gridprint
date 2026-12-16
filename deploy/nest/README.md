@@ -8,10 +8,13 @@ In PowerShell on the laptop:
 
 ```
 ssh <nest-username>@hackclub.app
+apt-get update && apt-get install -y curl
 curl -fsSL https://raw.githubusercontent.com/ibrhaimsadat123/gridprint/master/deploy/nest/setup.sh | bash
 ```
 
 It asks for the PythonAnywhere password once, then copies the readings, the accounts and the secrets straight from PythonAnywhere to Nest. Nothing secret is printed or goes through GitHub. The secrets end up in `~/.config/gridprint/env.json` (0600) on Nest.
+
+Then, in the browser: dashboard.hackclub.app > Domains > add `gridprint.<nest-username>.hackclub.app` with Target Port 8080. (New Nest gives each user their own container where you are root; the dashboard's proxy forwards the site to port 8080, and the server reads the real visitor address and host from X-Forwarded-For / X-Forwarded-Host.)
 
 Running it again is safe: it pulls the newest code and copies the newest readings.
 
@@ -28,6 +31,6 @@ After both stations show up on Nest: on Nest run `setup.sh` once more (copies th
 
 ## Day to day
 
-- Deploy new code: `cd ~/gridprint && git pull && systemctl --user restart gridprint`
-- Logs: `journalctl --user -u gridprint -n 50`
+- Deploy new code: `cd ~/gridprint && git pull && systemctl restart gridprint`
+- Logs: `journalctl -u gridprint -n 50`
 - Code runs straight from the repo (`server/gridprint_server.py` via `deploy/nest/run.py`), so there is no WSGI file to edit any more.
