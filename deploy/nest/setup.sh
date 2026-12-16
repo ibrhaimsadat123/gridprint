@@ -2,7 +2,9 @@
 # GridPrint: move from PythonAnywhere to Hack Club Nest (new Nest: your own Debian container, you are root).
 # Run ON NEST, after `ssh <you>@hackclub.app`:
 #   apt-get update && apt-get install -y curl
-#   curl -fsSL https://raw.githubusercontent.com/ibrhaimsadat123/gridprint/master/deploy/nest/setup.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/ibrhaimsadat123/gridprint/master/deploy/nest/setup.sh -o setup.sh
+#   bash setup.sh
+# (download first, then run: piping into bash breaks the password question)
 # Safe to run again. It asks for your PythonAnywhere password (to copy the data); nothing secret is printed.
 set -euo pipefail
 PA=ibrahimsadat123@ssh.pythonanywhere.com
@@ -22,7 +24,7 @@ echo "ok"
 echo "== 3/5 data, accounts and secrets from PythonAnywhere (type your PythonAnywhere password when asked)"
 if [ "${SKIP_COPY:-}" != "1" ]; then
   mkdir -p "$HOME/gp-import"; chmod 700 "$HOME/gp-import"
-  rsync -a --info=stats1 "$PA:gridprint-data" "$PA:gridprint-auth" "$PA:$WSGI" "$HOME/gp-import/"
+  rsync -a --info=stats1 -e "ssh -o StrictHostKeyChecking=accept-new" "$PA:gridprint-data" "$PA:gridprint-auth" "$PA:$WSGI" "$HOME/gp-import/"
   rsync -a "$HOME/gp-import/gridprint-data/" "$HOME/gridprint-data/"
   rsync -a "$HOME/gp-import/gridprint-auth/" "$HOME/gridprint-auth/"
   chmod 700 "$HOME/gridprint-auth"

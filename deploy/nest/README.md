@@ -9,7 +9,8 @@ In PowerShell on the laptop:
 ```
 ssh <nest-username>@hackclub.app
 apt-get update && apt-get install -y curl
-curl -fsSL https://raw.githubusercontent.com/ibrhaimsadat123/gridprint/master/deploy/nest/setup.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ibrhaimsadat123/gridprint/master/deploy/nest/setup.sh -o setup.sh
+bash setup.sh
 ```
 
 It asks for the PythonAnywhere password once, then copies the readings, the accounts and the secrets straight from PythonAnywhere to Nest. Nothing secret is printed or goes through GitHub. The secrets end up in `~/.config/gridprint/env.json` (0600) on Nest.
