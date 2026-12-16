@@ -297,6 +297,7 @@ Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with h
 
 One line per important change, newest first: date, who, what.
 
+- 2026-12-16, Ibrahim: move to Hack Club Nest started (PythonAnywhere ends 27 Dec). `deploy/nest/` has the setup script, launcher and steps; the server now takes the real client address from X-Forwarded-For when a local proxy (Caddy) forwards the request. Also merged PR #8. Laptop clip WIN_20261215_10_18_30 (23 min, 15 Dec): MATCH at 10:18:30.5 PKT vs file time 10:18:31, 1 in 39 million.
 - 2026-12-11, Abdullah: `/check` file-date note compares the file's date with both the start and the end of the matched recording (iPhone dates the start; a1 showed "51 minutes away"). Branch `abdullah/check-file-date`.
 - 2026-12-11, Ibrahim: merged PR #7 and deployed 3682c8d; WSGI backup ~/wsgi_backup_2026-12-11_before_pr7.py
 - 2026-12-11, Ibrahim: merged PR #9 and deployed master 16dc5d7 (half-second fix; PR #7 MOV audio was already live); WSGI backup ~/wsgi_backup_2026-12-11_before_pr9.py. Checked: live code equals master, `/gridprint` and `/api/pulse` OK, served `check-worker.js` has `READING_LAG`. a1 inverter pieces (20:00, 24:00 over 08:22 to 08:28, UPS inverter at a flat 50.045 Hz still marked OK) both give NO MATCH. Next: task 3 phase-log design doc (Abdullah).

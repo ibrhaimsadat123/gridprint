@@ -1978,6 +1978,16 @@ def application(environ, start_response):
     return [r.body]
 
 
+def client_ip(peer, hdrs):
+    """Real client address. Behind a reverse proxy on the same machine (Caddy on Nest) every request comes
+    from 127.0.0.1; Caddy then puts the real address last in X-Forwarded-For. Only trusted from localhost."""
+    if peer in ("127.0.0.1", "::1"):
+        fwd = (hdrs.get("x-forwarded-for") or "").split(",")[-1].strip()
+        if fwd:
+            return fwd
+    return peer
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "GridPrint"
     sys_version = ""
@@ -1995,7 +2005,7 @@ class Handler(BaseHTTPRequestHandler):
         hdrs = {k.lower(): v for k, v in self.headers.items()}
         req = {"method": method, "path": url.path, "query": parse_qs(url.query, max_num_fields=20), "headers": hdrs,
                "cookies": parse_cookies(hdrs.get("cookie")), "body": body, "host": hdrs.get("host", ""),
-               "ip": self.client_address[0]}
+               "ip": client_ip(self.client_address[0], hdrs)}
         try:
             r = route(req)
         except Exception:
