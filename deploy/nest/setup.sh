@@ -24,7 +24,11 @@ echo "ok"
 echo "== 3/5 data, accounts and secrets from PythonAnywhere (type your PythonAnywhere password when asked)"
 if [ "${SKIP_COPY:-}" != "1" ]; then
   mkdir -p "$HOME/gp-import"; chmod 700 "$HOME/gp-import"
-  rsync -a --info=stats1 -e "ssh -o StrictHostKeyChecking=accept-new" "$PA:gridprint-data" "$PA:gridprint-auth" "$PA:$WSGI" "$HOME/gp-import/"
+  # PythonAnywhere's login message breaks rsync, so copy with scp (SFTP). One shared connection = one password.
+  SSHO=(-o StrictHostKeyChecking=accept-new -o ControlMaster=auto -o ControlPath=/tmp/pa-%r@%h -o ControlPersist=120)
+  rm -rf "$HOME/gp-import/gridprint-data" "$HOME/gp-import/gridprint-auth"
+  scp -q -r "${SSHO[@]}" "$PA:gridprint-data" "$PA:gridprint-auth" "$PA:$WSGI" "$HOME/gp-import/"
+  du -sh "$HOME/gp-import"/* | sed 's|.*/gp-import/|copied |'
   rsync -a "$HOME/gp-import/gridprint-data/" "$HOME/gridprint-data/"
   rsync -a "$HOME/gp-import/gridprint-auth/" "$HOME/gridprint-auth/"
   chmod 700 "$HOME/gridprint-auth"
