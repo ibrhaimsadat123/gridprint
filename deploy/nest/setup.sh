@@ -24,15 +24,20 @@ echo "ok"
 echo "== 3/5 data, accounts and secrets from PythonAnywhere (type your PythonAnywhere password when asked)"
 if [ "${SKIP_COPY:-}" != "1" ]; then
   mkdir -p "$HOME/gp-import"; chmod 700 "$HOME/gp-import"
-  # PythonAnywhere's login message breaks rsync, so copy with scp (SFTP). One shared connection = one password.
-  SSHO=(-o StrictHostKeyChecking=accept-new -o ControlMaster=auto -o ControlPath=/tmp/pa-%r@%h -o ControlPersist=120)
-  rm -rf "$HOME/gp-import/gridprint-data" "$HOME/gp-import/gridprint-auth"
-  scp -q -r "${SSHO[@]}" "$PA:gridprint-data" "$PA:gridprint-auth" "$PA:$WSGI" "$HOME/gp-import/"
-  du -sh "$HOME/gp-import"/* | sed 's|.*/gp-import/|copied |'
+  # PythonAnywhere prints a login banner that breaks rsync/scp, so pack everything on their side into one
+  # stream between two markers, and unpack only what sits between the markers. One connection = one password.
+  rm -rf "$HOME/gp-import"; mkdir -p "$HOME/gp-import"; chmod 700 "$HOME/gp-import"
+  ssh -T -o StrictHostKeyChecking=accept-new "$PA" \
+    "echo BEGINDATA; tar czf - gridprint-data gridprint-auth -C / ${WSGI#/} | base64 -w0; echo; echo ENDDATA" \
+    > "$HOME/gp-import/raw.txt"
+  sed -n '/^BEGINDATA$/,/^ENDDATA$/p' "$HOME/gp-import/raw.txt" | sed '1d;$d' | base64 -d | tar xz -C "$HOME/gp-import"
+  rm -f "$HOME/gp-import/raw.txt"
+  [ -d "$HOME/gp-import/gridprint-data" ] || { echo "!! nothing copied; send this output to Claude"; exit 1; }
+  du -sh "$HOME/gp-import/gridprint-data" "$HOME/gp-import/gridprint-auth" | sed 's|.*/gp-import/|copied |'
   rsync -a "$HOME/gp-import/gridprint-data/" "$HOME/gridprint-data/"
   rsync -a "$HOME/gp-import/gridprint-auth/" "$HOME/gridprint-auth/"
   chmod 700 "$HOME/gridprint-auth"
-  python3 "$REPO/deploy/nest/import_env.py" "$HOME/gp-import/$(basename $WSGI)"
+  python3 "$REPO/deploy/nest/import_env.py" "$HOME/gp-import/${WSGI#/}"
 fi
 
 echo "== 4/5 service"
