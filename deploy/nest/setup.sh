@@ -21,17 +21,14 @@ echo "== 2/5 code"
 if [ -d "$REPO/.git" ]; then git -C "$REPO" pull -q; else git clone -q https://github.com/ibrhaimsadat123/gridprint "$REPO"; fi
 echo "ok"
 
-echo "== 3/5 data, accounts and secrets from PythonAnywhere (type your PythonAnywhere password when asked)"
+echo "== 3/5 data, accounts and secrets from PythonAnywhere (from ~/gp.tgz)"
 if [ "${SKIP_COPY:-}" != "1" ]; then
   mkdir -p "$HOME/gp-import"; chmod 700 "$HOME/gp-import"
-  # PythonAnywhere prints a login banner that breaks rsync/scp, so pack everything on their side into one
-  # stream between two markers, and unpack only what sits between the markers. One connection = one password.
+  # PythonAnywhere's free plan has no SSH, so the data comes as one file (gp.tgz) made in its web console
+  # and sent here from the laptop with scp. Put it in the home folder, then run this script.
+  [ -f "$HOME/gp.tgz" ] || { echo "!! $HOME/gp.tgz is missing: send it from the laptop first (see README)"; exit 1; }
   rm -rf "$HOME/gp-import"; mkdir -p "$HOME/gp-import"; chmod 700 "$HOME/gp-import"
-  ssh -T -o StrictHostKeyChecking=accept-new "$PA" \
-    "echo BEGINDATA; tar czf - gridprint-data gridprint-auth -C / ${WSGI#/} | base64 -w0; echo; echo ENDDATA" \
-    > "$HOME/gp-import/raw.txt"
-  sed -n '/^BEGINDATA$/,/^ENDDATA$/p' "$HOME/gp-import/raw.txt" | sed '1d;$d' | base64 -d | tar xz -C "$HOME/gp-import"
-  rm -f "$HOME/gp-import/raw.txt"
+  tar xzf "$HOME/gp.tgz" -C "$HOME/gp-import"
   [ -d "$HOME/gp-import/gridprint-data" ] || { echo "!! nothing copied; send this output to Claude"; exit 1; }
   du -sh "$HOME/gp-import/gridprint-data" "$HOME/gp-import/gridprint-auth" | sed 's|.*/gp-import/|copied |'
   rsync -a "$HOME/gp-import/gridprint-data/" "$HOME/gridprint-data/"
