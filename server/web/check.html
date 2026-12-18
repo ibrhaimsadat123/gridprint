@@ -48,8 +48,8 @@ body{min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(24
   </div>
   <ol class="how">
    <li><span><b>Pick a file.</b> It's read on this device and never uploaded.</span></li>
-   <li><span><b>Say roughly when.</b> A window of about 2.5 to 12 hours.</span></li>
-   <li><span><b>Get the start time</b>, with how sure we are.</span></li>
+   <li><span><b>Say when it was made</b>, give or take a few minutes. Or, if you don't know, a window of 2.5 to 12 hours to search.</span></li>
+   <li><span><b>Get the answer</b>, with the odds that it is a coincidence.</span></li>
   </ol>
  </section>
 
@@ -71,6 +71,7 @@ body{min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(24
 .wave .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:13px}
 .linkbtn{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 13px;min-height:40px;font:600 13px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
 .linkbtn:hover{border-color:var(--acc);color:var(--acc)}
+.tip{margin:14px 0 0;font-size:13px;line-height:1.55;color:var(--mut)}.tip b{color:var(--ink);font-weight:600}
 </style>
  <section class="card" id="c1" aria-labelledby="h1t">
   <h2 id="h1t"><span class="n">1</span>Your recording</h2>
@@ -86,6 +87,7 @@ body{min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(24
    <button class="linkbtn" id="change" type="button">Change file</button>
    <div class="wave"><canvas id="wv" aria-hidden="true"></canvas><div class="msg" id="wmsg">Reading the sound on this device</div></div>
   </div>
+  <p class="tip"><b>How long?</b> A phone recording needs about 1 minute of sound. A laptop (Windows) needs about 2 minutes if you know when it was made, and about 4 minutes if you don't. Record near a charger or a wall socket so the hum is there to find.</p>
  </section>
 
 <style>
@@ -95,6 +97,8 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
 .presets{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
 .chipb{background:#0c1527;border:1px solid var(--line);color:var(--ink);border-radius:99px;padding:9px 14px;min-height:40px;font:600 13px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
 .chipb:hover{border-color:var(--acc)}.chipb[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a1205}
+.modes{margin:0 0 16px}
+.wins{display:flex;gap:6px;flex-wrap:wrap}.wins .chipb{min-height:46px;padding:9px 12px}
 .summary{margin:14px 0 0;font-size:14px;color:var(--mut);line-height:1.5}.summary b{color:var(--ink);font-weight:600}
 .go{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:18px}
 #run{font:650 17px/1 var(--disp);background:var(--acc);color:#1a1205;border:0;border-radius:14px;padding:16px 26px;min-height:52px;cursor:pointer;box-shadow:0 10px 30px -12px rgba(242,162,58,.6)}
@@ -104,13 +108,24 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
 @media(max-width:700px){.grid3{grid-template-columns:1fr}}
 </style>
  <section class="card dim" id="c2" aria-labelledby="h2t">
-  <h2 id="h2t"><span class="n">2</span>Roughly when could it have been made?</h2>
+  <h2 id="h2t"><span class="n">2</span>When was it recorded?</h2>
+  <div class="presets modes" role="group" aria-label="How to check">
+   <button class="chipb" type="button" data-mode="claim" aria-pressed="true">Check a time I know</button>
+   <button class="chipb" type="button" data-mode="search" aria-pressed="false">I don't know: search a window</button>
+  </div>
   <div class="grid3">
    <label class="f">Station<select id="station"></select></label>
-   <label class="f">From (PKT)<input type="datetime-local" id="from" step="60"></label>
-   <label class="f">To (PKT)<input type="datetime-local" id="to" step="60"></label>
+   <label class="f" id="claimBox">When it started (PKT)<input type="datetime-local" id="claimT" step="1"></label>
+   <div class="f" id="winBox"><span>Give or take</span>
+    <div class="wins" role="group" aria-label="Give or take">
+     <button class="chipb" type="button" data-win="60" aria-pressed="false">1 min</button>
+     <button class="chipb" type="button" data-win="300" aria-pressed="true">5 min</button>
+     <button class="chipb" type="button" data-win="1800" aria-pressed="false">30 min</button>
+    </div></div>
+   <label class="f" id="fromBox" hidden>From (PKT)<input type="datetime-local" id="from" step="60"></label>
+   <label class="f" id="toBox" hidden>To (PKT)<input type="datetime-local" id="to" step="60"></label>
   </div>
-  <div class="presets" role="group" aria-label="Quick windows">
+  <div class="presets" id="spresets" role="group" aria-label="Quick windows" hidden>
    <button class="chipb" type="button" data-w="1.5">1.5 h around file date</button>
    <button class="chipb" type="button" data-w="3" aria-pressed="true">3 h around file date</button>
    <button class="chipb" type="button" data-w="6">6 h around file date</button>
@@ -153,7 +168,7 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
 <style>
 .res{display:none;overflow:hidden;position:relative}.res.on{display:block}
 .res::before{content:'';position:absolute;inset:0 0 auto 0;height:4px;background:var(--rc,#8494B2)}
-.res.m{--rc:var(--ok)}.res.p{--rc:var(--acc)}.res.n{--rc:#8494B2}
+.res.m{--rc:var(--ok)}.res.p{--rc:var(--acc)}.res.n{--rc:#8494B2}.res.x{--rc:var(--bad)}
 .verdict{display:inline-flex;align-items:center;gap:8px;font:700 13px/1 var(--disp);letter-spacing:.05em;padding:8px 12px;border-radius:99px;background:color-mix(in srgb,var(--rc) 16%,transparent);color:var(--rc)}
 .verdict::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
 .rtop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
@@ -183,21 +198,21 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
   <p class="say" id="say"></p>
   <div class="agree" id="agree" aria-label="Hum lines"></div>
   <div class="stats">
-   <div><b id="st1"></b><span>chance a wrong time fits this well (match: better than 1 in 1,000)</span></div>
-   <div><b id="st2"></b><span>strength, all hum lines together</span></div>
+   <div><b id="st1"></b><span id="st1l">chance a wrong time fits this well (match: better than 1 in 1,000)</span></div>
+   <div><b id="st2"></b><span>strength at that time (all hum lines together)</span></div>
    <div><b id="st3"></b><span>hum lines carrying it</span></div>
    <div><b id="st4"></b><span>of the hum follows the grid at that time</span></div>
   </div>
   <div class="panel"><h3>Every possible start time</h3>
    <div class="fig" id="fig"><canvas id="cv" aria-label="Match strength for every possible start time in the window"></canvas></div>
-   <p class="cap">A real match is one tall, lonely spike. The odds above say how often wrong times reach that height by chance.</p></div>
+   <p class="cap" id="figcap">A real match is one tall, lonely spike. The odds above say how often wrong times reach that height by chance.</p></div>
   <div class="panel"><h3>Along the recording</h3>
    <div class="lock" id="lock" aria-label="How well the hum follows the grid through the recording"></div>
    <p class="cap" id="lockcap"></p></div>
   <ul class="notes">
-   <li>No match means "can't tell", never "fake". Phones often filter the hum out, and battery devices away from mains hear little of it.</li>
+   <li>No match or no evidence means "can't tell", never "fake". Phones often filter the hum out, and battery devices away from mains hear little of it.</li>
    <li>While our station runs on backup power it can't hear the grid, so those minutes are left out of the search.</li>
-   <li>Same method as GridPrint's analysis/match.py, run inside your browser.</li>
+   <li>Same method as GridPrint's analysis/match.py (version 5), run inside your browser. To check a time you gave, it compares the fit there with at least 12 hours of the station's log on other days, where the recording can't be.</li>
   </ul>
  </section>
 </main>

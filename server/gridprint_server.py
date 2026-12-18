@@ -3360,8 +3360,8 @@ body{min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(24
   </div>
   <ol class="how">
    <li><span><b>Pick a file.</b> It's read on this device and never uploaded.</span></li>
-   <li><span><b>Say roughly when.</b> A window of about 2.5 to 12 hours.</span></li>
-   <li><span><b>Get the start time</b>, with how sure we are.</span></li>
+   <li><span><b>Say when it was made</b>, give or take a few minutes. Or, if you don't know, a window of 2.5 to 12 hours to search.</span></li>
+   <li><span><b>Get the answer</b>, with the odds that it is a coincidence.</span></li>
   </ol>
  </section>
 
@@ -3383,6 +3383,7 @@ body{min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(24
 .wave .msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:13px}
 .linkbtn{background:none;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:9px 13px;min-height:40px;font:600 13px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
 .linkbtn:hover{border-color:var(--acc);color:var(--acc)}
+.tip{margin:14px 0 0;font-size:13px;line-height:1.55;color:var(--mut)}.tip b{color:var(--ink);font-weight:600}
 </style>
  <section class="card" id="c1" aria-labelledby="h1t">
   <h2 id="h1t"><span class="n">1</span>Your recording</h2>
@@ -3398,6 +3399,7 @@ body{min-height:100vh;background:radial-gradient(900px 500px at 85% -10%,rgba(24
    <button class="linkbtn" id="change" type="button">Change file</button>
    <div class="wave"><canvas id="wv" aria-hidden="true"></canvas><div class="msg" id="wmsg">Reading the sound on this device</div></div>
   </div>
+  <p class="tip"><b>How long?</b> A phone recording needs about 1 minute of sound. A laptop (Windows) needs about 2 minutes if you know when it was made, and about 4 minutes if you don't. Record near a charger or a wall socket so the hum is there to find.</p>
  </section>
 
 <style>
@@ -3407,6 +3409,8 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
 .presets{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 0}
 .chipb{background:#0c1527;border:1px solid var(--line);color:var(--ink);border-radius:99px;padding:9px 14px;min-height:40px;font:600 13px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
 .chipb:hover{border-color:var(--acc)}.chipb[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a1205}
+.modes{margin:0 0 16px}
+.wins{display:flex;gap:6px;flex-wrap:wrap}.wins .chipb{min-height:46px;padding:9px 12px}
 .summary{margin:14px 0 0;font-size:14px;color:var(--mut);line-height:1.5}.summary b{color:var(--ink);font-weight:600}
 .go{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-top:18px}
 #run{font:650 17px/1 var(--disp);background:var(--acc);color:#1a1205;border:0;border-radius:14px;padding:16px 26px;min-height:52px;cursor:pointer;box-shadow:0 10px 30px -12px rgba(242,162,58,.6)}
@@ -3416,13 +3420,24 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
 @media(max-width:700px){.grid3{grid-template-columns:1fr}}
 </style>
  <section class="card dim" id="c2" aria-labelledby="h2t">
-  <h2 id="h2t"><span class="n">2</span>Roughly when could it have been made?</h2>
+  <h2 id="h2t"><span class="n">2</span>When was it recorded?</h2>
+  <div class="presets modes" role="group" aria-label="How to check">
+   <button class="chipb" type="button" data-mode="claim" aria-pressed="true">Check a time I know</button>
+   <button class="chipb" type="button" data-mode="search" aria-pressed="false">I don't know: search a window</button>
+  </div>
   <div class="grid3">
    <label class="f">Station<select id="station"></select></label>
-   <label class="f">From (PKT)<input type="datetime-local" id="from" step="60"></label>
-   <label class="f">To (PKT)<input type="datetime-local" id="to" step="60"></label>
+   <label class="f" id="claimBox">When it started (PKT)<input type="datetime-local" id="claimT" step="1"></label>
+   <div class="f" id="winBox"><span>Give or take</span>
+    <div class="wins" role="group" aria-label="Give or take">
+     <button class="chipb" type="button" data-win="60" aria-pressed="false">1 min</button>
+     <button class="chipb" type="button" data-win="300" aria-pressed="true">5 min</button>
+     <button class="chipb" type="button" data-win="1800" aria-pressed="false">30 min</button>
+    </div></div>
+   <label class="f" id="fromBox" hidden>From (PKT)<input type="datetime-local" id="from" step="60"></label>
+   <label class="f" id="toBox" hidden>To (PKT)<input type="datetime-local" id="to" step="60"></label>
   </div>
-  <div class="presets" role="group" aria-label="Quick windows">
+  <div class="presets" id="spresets" role="group" aria-label="Quick windows" hidden>
    <button class="chipb" type="button" data-w="1.5">1.5 h around file date</button>
    <button class="chipb" type="button" data-w="3" aria-pressed="true">3 h around file date</button>
    <button class="chipb" type="button" data-w="6">6 h around file date</button>
@@ -3465,7 +3480,7 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
 <style>
 .res{display:none;overflow:hidden;position:relative}.res.on{display:block}
 .res::before{content:'';position:absolute;inset:0 0 auto 0;height:4px;background:var(--rc,#8494B2)}
-.res.m{--rc:var(--ok)}.res.p{--rc:var(--acc)}.res.n{--rc:#8494B2}
+.res.m{--rc:var(--ok)}.res.p{--rc:var(--acc)}.res.n{--rc:#8494B2}.res.x{--rc:var(--bad)}
 .verdict{display:inline-flex;align-items:center;gap:8px;font:700 13px/1 var(--disp);letter-spacing:.05em;padding:8px 12px;border-radius:99px;background:color-mix(in srgb,var(--rc) 16%,transparent);color:var(--rc)}
 .verdict::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
 .rtop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
@@ -3495,21 +3510,21 @@ label.f input,label.f select{font:16px/1.2 'IBM Plex Sans',system-ui,sans-serif;
   <p class="say" id="say"></p>
   <div class="agree" id="agree" aria-label="Hum lines"></div>
   <div class="stats">
-   <div><b id="st1"></b><span>chance a wrong time fits this well (match: better than 1 in 1,000)</span></div>
-   <div><b id="st2"></b><span>strength, all hum lines together</span></div>
+   <div><b id="st1"></b><span id="st1l">chance a wrong time fits this well (match: better than 1 in 1,000)</span></div>
+   <div><b id="st2"></b><span>strength at that time (all hum lines together)</span></div>
    <div><b id="st3"></b><span>hum lines carrying it</span></div>
    <div><b id="st4"></b><span>of the hum follows the grid at that time</span></div>
   </div>
   <div class="panel"><h3>Every possible start time</h3>
    <div class="fig" id="fig"><canvas id="cv" aria-label="Match strength for every possible start time in the window"></canvas></div>
-   <p class="cap">A real match is one tall, lonely spike. The odds above say how often wrong times reach that height by chance.</p></div>
+   <p class="cap" id="figcap">A real match is one tall, lonely spike. The odds above say how often wrong times reach that height by chance.</p></div>
   <div class="panel"><h3>Along the recording</h3>
    <div class="lock" id="lock" aria-label="How well the hum follows the grid through the recording"></div>
    <p class="cap" id="lockcap"></p></div>
   <ul class="notes">
-   <li>No match means "can't tell", never "fake". Phones often filter the hum out, and battery devices away from mains hear little of it.</li>
+   <li>No match or no evidence means "can't tell", never "fake". Phones often filter the hum out, and battery devices away from mains hear little of it.</li>
    <li>While our station runs on backup power it can't hear the grid, so those minutes are left out of the search.</li>
-   <li>Same method as GridPrint's analysis/match.py, run inside your browser.</li>
+   <li>Same method as GridPrint's analysis/match.py (version 5), run inside your browser. To check a time you gave, it compares the fit there with at least 12 hours of the station's log on other days, where the recording can't be.</li>
   </ul>
  </section>
 </main>
@@ -3667,7 +3682,9 @@ return { findAacTrack, adts, frames };
 if (typeof module !== 'undefined') module.exports = MovAudio;
 
 // GridPrint recording check: page logic. Reads the file in the browser as soon as it is picked, downloads the
-// station log for the chosen window from /api/log, and hands both to check-worker.js (a port of analysis/match.py).
+// station log from /api/log, and hands both to check-worker.js (a port of analysis/match.py v5).
+// Two ways to check: "check a time I know" (claimed time, the default when the file carries a date: the claimed day's
+// log plus at least 12 h of other days to compare with) and "search a window" (blind, 2.5 to 12 h).
 // The file itself is never uploaded.
 'use strict';
 (function () {
@@ -3678,11 +3695,14 @@ const PKT = 5 * 3600, FS = 8000, MAX_H = 12, HS = [1, 2, 3, 4, 5, 6, 7, 8];
 // of log on top of the recording (a 50 min a1 video needs about 3 h 5 min; 28 Nov 05:51 to 09:00 is enough)
 const EXTRA_S = 26 * 300;
 const LOG_START = Date.UTC(2026, 10, 26, 19) / 1000;   // 27 Nov 2026 00:00 PKT, the first day in isb-01's log
+const DAY0 = Date.UTC(2026, 10, 27, 19) / 1000;        // 28 Nov 2026 00:00 PKT, the first full station day (other days go back to here)
+const CLAIM_PAD = 3 * 3600;                            // claimed mode: the claimed day's log, claim -3 h to claim + recording + 3 h
+const NULL_NEED = 12 * 3600 * 1.15;                    // wrong-time log wanted (match.py MIN_NULL_S = 12 h, plus a margin)
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pad = n => String(n).padStart(2, '0');
 const parts = u => { const d = new Date((u + PKT) * 1000); return { y: d.getUTCFullYear(), mo: d.getUTCMonth() + 1, d: d.getUTCDate(), h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds(), ms: d.getUTCMilliseconds() }; };
-const toInput = u => { const p = parts(u); return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`; };
-const fromInput = v => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(v || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5]) / 1000 - PKT : NaN; };
+const toInput = (u, secs) => { const p = parts(u); return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}` + (secs ? ':' + pad(p.s) : ''); };
+const fromInput = v => { const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(v || ''); return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0)) / 1000 - PKT : NaN; };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const day = u => { const p = parts(u); return `${p.d} ${MON[p.mo - 1]} ${p.y}`; };
 const hm = u => { const p = parts(u); return `${pad(p.h)}:${pad(p.mi)}`; };
@@ -3692,6 +3712,7 @@ const mmss = s => { const r = Math.round(s); return `${Math.floor(r / 60)}:${pad
 const span = s => { const m = Math.round(s / 60), h = Math.floor(m / 60), r = m % 60; return h ? h + ' h' + (r ? ' ' + r + ' min' : '') : r + ' min'; };
 
 let file = null, audio = null, decoding = null, busy = false, preset = '3', lastR = null;
+let mode = 'claim', modeTouched = false, claimTouched = false, claimSrc = '', win = 300;
 
 // ---------- stations ----------
 fetch(base + '/api/stations', { credentials: 'same-origin' }).then(r => {
@@ -3717,6 +3738,9 @@ async function pick(f) {
   clearCanvas($('wv'));
   $('res').classList.remove('on'); $('err').classList.remove('on');
   $('c2').classList.remove('dim');
+  const ft = fileTime(f);
+  if (!claimTouched) { $('claimT').value = ft ? toInput(ft.t, true) : ''; claimSrc = ft ? ft.src : ''; }
+  if (!modeTouched) setMode(ft || claimTouched ? 'claim' : 'search');
   if (preset) applyPreset(preset); else refresh();      // keep a window the person typed by hand
   const job = decoding = decode(f, p => { if (job === decoding) $('wmsg').textContent = `Reading the sound on this device: ${Math.round(p * 100)}%`; });
   try {
@@ -3727,6 +3751,10 @@ async function pick(f) {
     const lm = f.lastModified ? f.lastModified / 1000 : null;
     $('fmeta').textContent = `${size(f.size)} · ${mmss(dur)} of sound` + (lm ? ` · file date ${day(lm)}, ${hm(lm)} PKT` : '');
     $('wmsg').hidden = true; drawWave();
+    if (claimSrc === 'date' && !claimTouched) {          // a saved date can't be later than now minus the recording
+      const c = fromInput($('claimT').value), latest = Date.now() / 1000 - dur;
+      if (isFinite(c) && c > latest) $('claimT').value = toInput(latest, true);
+    }
     if (dur < 8) showErr('That recording is shorter than 8 seconds. GridPrint needs more sound to work with.');
   } catch (e) {
     if (job !== decoding) return;
@@ -3894,8 +3922,39 @@ document.querySelectorAll('[data-w]').forEach(b => b.addEventListener('click', (
 ['from', 'to'].forEach(id => $(id).addEventListener('input', () => { preset = ''; document.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', 'false')); refresh(); }));
 $('station').addEventListener('change', refresh);
 
+// ---------- claimed time: when the file says it was made ----------
+// A time in the file name (WIN_20261215_10_18_30, IMG_20261215_101830, VID-20261215-WA0003 has no time) is the start;
+// otherwise the file's saved date (often the end of the recording, and wrong for copied or WhatsApp files).
+function fileTime(f) {
+  const m = /(20\d\d)[-_.]?(\d\d)[-_.]?(\d\d)[ _T-]+(\d\d)[-_.:]?(\d\d)[-_.:]?(\d\d)(?!\d)/.exec(f.name || '');
+  if (m && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31 && +m[4] < 24 && +m[5] < 60 && +m[6] < 60) {
+    const t = Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) / 1000 - PKT;
+    if (t >= LOG_START && t <= Date.now() / 1000 + 86400) return { t, src: 'name' };
+  }
+  if (f.lastModified) return { t: Math.min(f.lastModified / 1000, Date.now() / 1000), src: 'date' };
+  return null;
+}
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === m)));
+  const claim = m === 'claim';
+  $('claimBox').hidden = !claim; $('winBox').hidden = !claim;
+  $('fromBox').hidden = claim; $('toBox').hidden = claim; $('spresets').hidden = claim;
+  $('run').textContent = claim ? 'Check this time' : 'Find the time';
+  refresh();
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { modeTouched = true; setMode(b.dataset.mode); }));
+document.querySelectorAll('[data-win]').forEach(b => b.addEventListener('click', () => {
+  win = +b.dataset.win;
+  document.querySelectorAll('[data-win]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+  refresh();
+}));
+$('claimT').addEventListener('input', () => { claimTouched = true; claimSrc = ''; refresh(); });
+const winText = w => w >= 120 ? Math.round(w / 60) + ' minutes' : '1 minute';
+
 function needS() { return Math.ceil(((audio ? audio.length / FS : 0) + EXTRA_S) / 300) * 300; }   // rounded up to 5 min
 function refresh() {
+  if (mode === 'claim') return refreshClaim();
   const a = fromInput($('from').value), b = fromInput($('to').value), st = $('station').value;
   let msg = '', ok = !!file && !!audio && !busy;
   if (!file) { msg = 'Pick a file first.'; ok = false; }
@@ -3911,12 +3970,35 @@ function refresh() {
     if (b < LOG_START) { msg = `Our stations started logging on ${day(LOG_START)}, so a recording from before then can't be dated yet.`; ok = false; }
     else if (ok && preset && preset !== 'last12') msg += ' This uses the file’s saved date, which is often wrong for downloaded, copied or WhatsApp files. If you know roughly when it was made, type that day and time in From and To: any date since ' + day(LOG_START) + ' works.';
   }
+  setSummary(msg);
+  $('run').disabled = !ok;
+  if (file && !audio && !$('err').classList.contains('on')) $('run').textContent = 'Reading your file…';
+  else $('run').textContent = 'Find the time';
+}
+function refreshClaim() {
+  const c = fromInput($('claimT').value), st = $('station').value, now = Date.now() / 1000;
+  let msg = '', ok = !!file && !!audio && !busy;
+  const dur = audio ? audio.length / FS : 0;
+  if (!file) { msg = 'Pick a file first.'; ok = false; }
+  else if (!isFinite(c)) { msg = 'Type when the recording started, in Pakistan time (PKT). If you don’t know, choose “search a window”.'; ok = false; }
+  else if (c < LOG_START) { msg = `Our stations started logging on ${day(LOG_START)}, so a recording from before then can't be checked yet.`; ok = false; }
+  else if (c + dur > now + 60) { msg = 'That time is in the future. Check the date and time.'; ok = false; }
+  else if (!st) { msg = 'No station to compare with yet.'; ok = false; }
+  else {
+    msg = `We'll check whether it started between <b>${hms(c - win)}</b> and <b>${hms(c + win)} PKT on ${day(c)}</b> in <b>${st}</b>'s log, and compare that with at least 12 hours of the same station's log on other days, where the recording can't be.`;
+    if (audio && dur < 8) ok = false;
+    if (claimSrc === 'name') msg += ' The time comes from the file’s name. Change it if you know better.';
+    else if (claimSrc === 'date') msg += ' The time comes from the file’s saved date, which is often the END of the recording, and often wrong for downloaded, copied or WhatsApp files. Change it if you know better.';
+  }
+  setSummary(msg);
+  $('run').disabled = !ok;
+  $('run').textContent = file && !audio && !$('err').classList.contains('on') ? 'Reading your file…' : 'Check this time';
+}
+function setSummary(msg) {
   const s = $('summary');
   if (msg.includes('<b>')) {           // only our own text and station ids from our server; still build it safely
     s.textContent = ''; msg.split(/(<b>.*?<\/b>)/).forEach(part => { const m = /^<b>(.*)<\/b>$/.exec(part); if (m) { const b2 = document.createElement('b'); b2.textContent = m[1]; s.appendChild(b2); } else s.appendChild(document.createTextNode(part)); });
   } else s.textContent = msg;
-  $('run').disabled = !ok;
-  $('run').textContent = file && !audio && !$('err').classList.contains('on') ? 'Reading your file…' : 'Find the time';
 }
 
 // ---------- running the match ----------
@@ -3924,9 +4006,36 @@ function step(id, state) { const li = $(id); li.classList.remove('now', 'done');
 function showErr(m) { $('errmsg').textContent = m; $('err').classList.add('on'); }
 function fail(m) { showErr(m); $('prog').classList.remove('on'); busy = false; refresh(); }
 
+async function getLog(station, a, b) {                  // at most 12 h per request (server rule)
+  const r = await fetch(`${base}/api/log?station=${encodeURIComponent(station)}&from=${Math.floor(a)}&to=${Math.ceil(b)}`, { credentials: 'same-origin' });
+  if (r.status === 401) { location.href = base + '/login'; throw new Error('Signed out. Sign in and try again.'); }
+  if (!r.ok) throw new Error(`Could not download the station log (error ${r.status}).`);
+  return r.text();
+}
+// Rough count of usable seconds in a log (readings marked OK, on the grid, not dead flat like the UPS inverter),
+// so we know when we have fetched enough other days. The worker does the exact check (match.py load_log).
+function usableSeconds(csv) {
+  const f = [];
+  for (const line of csv.split('\n')) {
+    const p = line.split(','); const v = parseFloat(p[1]);
+    if (isFinite(parseFloat(p[0])) && isFinite(v) && (p.length <= 4 || p[4].trim() === 'OK') && v > 49 && v < 51) f.push(v);
+  }
+  const flat = new Uint8Array(f.length); let sum = 0, sq = 0;
+  for (let i = 0; i < f.length; i++) {
+    sum += f[i]; sq += f[i] * f[i];
+    if (i >= 30) { sum -= f[i - 30]; sq -= f[i - 30] * f[i - 30]; }
+    if (i >= 29) { const m = sum / 30; if (Math.sqrt(Math.max(0, sq / 30 - m * m)) < 0.0006) flat.fill(1, i - 29, i + 1); }
+  }
+  return f.length - flat.reduce((a, b) => a + b, 0);
+}
+
 $('run').addEventListener('click', async () => {
   if (busy || !audio) return;
-  const t0 = fromInput($('from').value), t1 = fromInput($('to').value), station = $('station').value;
+  const claimMode = mode === 'claim', station = $('station').value, dur = audio.length / FS, now = Date.now() / 1000;
+  const claim = claimMode ? fromInput($('claimT').value) : null, W = win;
+  let t0, t1;
+  if (claimMode) { t1 = Math.min(claim + dur + CLAIM_PAD, now); t0 = Math.max(claim - CLAIM_PAD, t1 - MAX_H * 3600); }
+  else { t0 = fromInput($('from').value); t1 = fromInput($('to').value); }
   busy = true; refresh();
   $('err').classList.remove('on'); $('res').classList.remove('on'); $('prog').classList.add('on');
   ['s-read', 's-log', 's-search'].forEach(id => step(id, ''));
@@ -3935,11 +4044,26 @@ $('run').addEventListener('click', async () => {
   step('s-read', 'done');
   $('prog').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'center' });
   try {
-    step('s-log', 'now'); $('s-log-t').textContent = `Downloading ${station}'s log for ${span(t1 - t0)}`;
-    const r = await fetch(`${base}/api/log?station=${encodeURIComponent(station)}&from=${Math.floor(t0)}&to=${Math.ceil(t1)}`, { credentials: 'same-origin' });
-    if (r.status === 401) { location.href = base + '/login'; return; }
-    if (!r.ok) throw new Error(`Could not download the station log (error ${r.status}).`);
-    const csv = await r.text();
+    step('s-log', 'now');
+    $('s-log-t').textContent = claimMode ? `Downloading ${station}'s log around ${hm(claim)} on ${day(claim)}` : `Downloading ${station}'s log for ${span(t1 - t0)}`;
+    const csv = await getLog(station, t0, t1);
+    const otherCsvs = [];
+    if (claimMode) {
+      // wrong times for sure: the same clock hours on earlier days (back to the first station day), then later days
+      let have = Math.max(0, usableSeconds(csv) - dur - 2 * W - 120);
+      const offsets = [];
+      for (let d = 1; t1 - d * 86400 > DAY0 && offsets.length < 40; d++) offsets.push(-d);
+      for (let d = 1; t0 + d * 86400 < now && offsets.length < 60; d++) offsets.push(d);
+      for (const d of offsets) {
+        if (have >= NULL_NEED || otherCsvs.length >= 12) break;
+        const a = Math.max(t0 + d * 86400, DAY0), b = Math.min(t1 + d * 86400, now);
+        if (b - a < dur + 600) continue;
+        $('s-log-t').textContent = `Downloading other days to compare with: ${day(a)} (${span(have)} of 12 h so far)`;
+        const o = await getLog(station, a, b), u = usableSeconds(o);
+        if (u < dur + 600) continue;
+        otherCsvs.push(o); have += u - dur;
+      }
+    }
     step('s-log', 'done'); step('s-search', 'now'); $('pbar').style.width = '12%';
     const copy = audio.slice();                          // keep our copy so the same file can be checked again
     const result = await new Promise((resolve, reject) => {
@@ -3953,7 +4077,7 @@ $('run').addEventListener('click', async () => {
         else if (m.type === 'error') { w.terminate(); reject(new Error(m.message)); }
       };
       w.onerror = e => { w.terminate(); reject(new Error('The matcher stopped: ' + (e.message || 'unknown error'))); };
-      w.postMessage({ audio: copy, csv, from: t0, to: t1 }, [copy.buffer]);
+      w.postMessage({ audio: copy, csv, from: t0, to: t1, claim, window: W, otherCsvs }, [copy.buffer]);
     });
     HS.forEach(h => { const el = $('hl' + h); if (el) el.classList.add('done'); });
     step('s-search', 'done'); $('pbar').style.width = '100%';
@@ -3964,41 +4088,66 @@ $('run').addEventListener('click', async () => {
 });
 
 // ---------- the result ----------
-function odds(c) { return !isFinite(c) ? 'unknown' : c < 1e-9 ? 'better than 1 in a billion' : '1 in ' + Math.round(1 / c).toLocaleString('en-US'); }
-const CHIP = { 'MATCH': 'Match', 'LIKELY': 'Likely', 'POSSIBLE': 'Possible, check by hand', 'NO MATCH': 'No match', 'NO VERDICT': 'No verdict' };
+// odds as match.py prints them: "-log10 of the chance" -> "about 1 in N"
+function odds(lp) { return lp == null || !isFinite(lp) ? 'unknown' : lp >= 9 ? 'better than 1 in a billion' : 'about 1 in ' + Math.round(Math.pow(10, Math.max(lp, 0))).toLocaleString('en-US'); }
+const CHIP = { 'MATCH': 'Match', 'LIKELY': 'Likely', 'POSSIBLE': 'Possible, check by hand', 'NO MATCH': 'No match', 'NO VERDICT': 'No verdict',
+  'NO EVIDENCE': 'No evidence either way', "CAN'T CHECK": 'Can’t check', 'CLAIM CONTRADICTED': 'Claim contradicted', 'CONFLICT': 'Conflict' };
 const hasTime = v => v === 'MATCH' || v === 'LIKELY' || v === 'POSSIBLE';
+const shownTime = r => hasTime(r.verdict) ? r.start : r.verdict === 'CLAIM CONTRADICTED' ? r.blind.start : null;
 function show(r) {
   lastR = r;
-  const v = r.verdict, cls = v === 'MATCH' ? 'm' : hasTime(v) ? 'p' : 'n';
-  const res = $('res'); res.classList.remove('m', 'p', 'n'); res.classList.add(cls);
+  const v = r.verdict, claim = r.mode === 'claim', t = shownTime(r);
+  const cls = v === 'MATCH' ? 'm' : v === 'CLAIM CONTRADICTED' ? 'x' : hasTime(v) || v === 'CONFLICT' ? 'p' : 'n';
+  const res = $('res'); res.classList.remove('m', 'p', 'n', 'x'); res.classList.add(cls);
   $('chip').textContent = CHIP[v] || v;
   const when = $('when'); when.textContent = '';
-  if (!hasTime(v)) when.append('Can’t tell');
-  else { when.append(hms(r.start, true) + ' PKT'); const sm = document.createElement('small'); sm.textContent = `${day(r.start)}: when the recording started`; when.appendChild(sm); }
+  if (t == null) when.append('Can’t tell');
+  else {
+    when.append(hms(t, true) + ' PKT');
+    const sm = document.createElement('small');
+    sm.textContent = v === 'CLAIM CONTRADICTED' ? `${day(t)}: when it fits instead (not the time you gave)` : `${day(t)}: when the recording started`;
+    when.appendChild(sm);
+  }
   const lm = file && file.lastModified ? file.lastModified / 1000 : null;
-  const o = odds(r.chance), lit = hasTime(v) ? r.used : [];   // lines at a random wrong time mean nothing
+  const o = odds(r.logp), lit = hasTime(v) ? r.used : [];   // lines at a random wrong time mean nothing
+  const yours = claim ? `${hms(r.claim)} PKT on ${day(r.claim)}, give or take ${winText(r.window)}` : '';
   let say;
-  if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that a wrong time anywhere in this window fits this well by coincidence is ${o}.`;
-  else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of a coincidence this good somewhere in the window is ${o}: strong, but short of a match (better than 1 in 1,000).`;
-  else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but a coincidence this good has a chance of ${o}, so don’t rely on it. Compare it by hand in the explorer, or try a different window.`;
-  else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 10 minutes more than the recording.';
-  else say = `Nothing in the window fit better than coincidence would (${o}). That doesn’t make it fake: the recording may carry no usable hum, or it was made outside this window or while our station was on backup power.`;
-  if (hasTime(v) && lm) {
-    const d = Math.min(Math.abs(lm - r.start), Math.abs(lm - (r.start + r.duration)));   // iPhone dates the start, others the end
+  if (claim) {
+    if (v === 'MATCH') say = `Yes. The hum fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, inside the time you gave (${yours}). The chance that a wrong time in a window this size fits this well by coincidence is ${o}.`;
+    else if (v === 'LIKELY') say = `Probably. The best fit inside the time you gave is ${hms(r.start)} PKT. The chance of a coincidence this good is ${o}: strong, but short of a match (better than 1 in 1,000).`;
+    else if (v === 'POSSIBLE') say = `Maybe. The best fit inside the time you gave is ${hms(r.start)} PKT, but a coincidence this good has a chance of ${o}, so don’t rely on it. A longer recording would help.`;
+    else if (v === 'NO EVIDENCE') say = `Nothing inside the time you gave (${yours}) fits better than coincidence would (${o}). This does NOT mean the claim is false. The hum may be too weak or missing (phones often filter it out, and a laptop on battery hears little of it), or our station was on backup power. A longer recording made near a charger or socket gives the hum more to work with.`;
+    else if (v === 'CLAIM CONTRADICTED') say = `The hum does not fit the time you gave (${yours}). It fits ${hms(r.blind.start)} PKT on ${day(r.blind.start)} instead, and clearly so: the chance of a coincidence that good is ${odds(r.blind.logp)}. Either the recording was made then, or the time you gave is wrong.`;
+    else if (v === 'CONFLICT') say = `The hum fits the time you gave, but it also fits ${hms(r.blind.start)} PKT on ${day(r.blind.start)} clearly. A recording has only one start time, so neither answer can be trusted. Try a longer piece of the recording.`;
+    else if (!r.claimCovered) say = 'Our station has no usable log for that time (it may have been off, or on backup power, which it can’t use), so this time can’t be checked. Try “search a window” on another day if you are not sure of the date.';
+    else say = `To judge a fit we compare it with at least 12 hours of the station’s log at times the recording can’t be, but we could only gather about ${span(r.nullSeconds || 0)}. Try again later, or use “search a window”.`;
+  } else {
+    if (v === 'MATCH') say = `The hum in this recording fits the grid at ${hms(r.start)} PKT on ${day(r.start)}, give or take about a second. The chance that the best time stands out this much from the runner-up by luck is ${o}.`;
+    else if (v === 'LIKELY') say = `Most likely started at ${hms(r.start)} PKT on ${day(r.start)}. The chance of standing out this much by luck is ${o}: strong, but short of a match (better than 1 in 1,000).`;
+    else if (v === 'POSSIBLE') say = `The best guess is ${hms(r.start)} PKT on ${day(r.start)}, but the chance of standing out this much by luck is ${o}, so don’t rely on it. If you know roughly when it was made, “check a time I know” is far more sensitive.`;
+    else if (v === 'NO VERDICT') say = 'Too little station log in this window to tell a real fit from a coincidence (for example, the station was off or on backup power for part of it). Search a longer window: at least 2 hours 10 minutes more than the recording.';
+    else say = `No time in the window stands out from the rest (${o}). That doesn’t make it fake: the recording may carry too little hum, or it was made outside this window or while our station was on backup power. If you know roughly when it was made, “check a time I know” needs far less hum.`;
+  }
+  if (t != null && lm) {
+    const d = Math.min(Math.abs(lm - t), Math.abs(lm - (t + r.duration)));   // iPhone dates the start, others the end
     if (d > 120) { const away = d < 7200 ? Math.round(d / 60) + ' minutes' : d < 172800 ? Math.round(d / 3600) + ' hours' : Math.round(d / 86400) + ' days'; say += ` The file’s own date is ${away} away from that, which is normal for copied or forwarded files.`; }
   }
   $('say').textContent = say;
   $('agree').innerHTML = HS.map(h => `<span class="${lit.includes(h * 50) ? 'on' : ''}">${h * 50} Hz</span>`).join('');
-  $('st1').textContent = o.replace('better than ', '< ');
-  $('st2').textContent = r.strength.toFixed(1);
+  $('st1').textContent = o.replace('better than ', '< ').replace('about ', '');
+  $('st1l').textContent = claim ? 'chance a wrong time in your window fits this well (match: better than 1 in 1,000)' : 'chance the best time stands out this much by luck (match: better than 1 in 1,000)';
+  $('st2').textContent = r.score != null && isFinite(r.score) ? r.score.toFixed(1) : 'n/a';
   $('st3').textContent = hasTime(v) ? String(lit.length) : 'n/a';
   $('st4').textContent = Math.round(r.lock * 100) + '%';
+  $('figcap').textContent = claim
+    ? 'The shaded band is the time you gave. A real match is a tall spike inside it, taller than anything at the wrong times around it and on the other days we compared with.'
+    : 'A real match is one tall, lonely spike. The odds above say how often the best of many wrong times stands out that much by chance.';
   res.classList.add('on');
   drawCurve();
   const lock = $('lock'); lock.textContent = '';
   const mx = Math.max(0.05, ...r.trace);
   r.trace.forEach((x, i) => { const b = document.createElement('i'); b.style.height = Math.max(4, x / mx * 100) + '%'; b.title = `${mmss(i * r.traceStep)} to ${mmss((i + 1) * r.traceStep)}: ${Math.round(x * 100)}%`; lock.appendChild(b); });
-  $('lockcap').textContent = `How much of the hum follows the grid, every ${r.traceStep} s through the recording. A stretch that drops to nothing can mean the hum was drowned out there, or the clip was edited.`;
+  $('lockcap').textContent = `How much of the strongest hum line follows the grid, every ${r.traceStep} s through the recording${hasTime(v) ? '' : claim ? ' (at the best time inside the time you gave)' : ' (at the best time found, which may be a coincidence)'}. A stretch that drops to nothing can mean the hum was drowned out there, or the clip was edited.`;
   res.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
 }
 
@@ -4007,26 +4156,32 @@ function drawCurve() {
   const fig = $('fig'), cv = $('cv'), W = fig.clientWidth, H = fig.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
   const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const c = r.curve, n = c.length, top = Math.max(10, ...c) * 1.1, L = 30, R = 10, B = 22, sp = Math.max(1, r.logSeconds);
-  const X = t => L + t / sp * (W - L - R), Y = z => H - B - Math.max(0, z) / top * (H - B - 10);
+  const c = r.curve, n = c.length, lo = Math.min(...c), top = lo + Math.max(1e-9, Math.max(...c) - lo) * 1.1, L = 12, R = 10, B = 22, sp = Math.max(1, r.logSeconds);
+  const X = t => L + t / sp * (W - L - R), Y = z => H - B - Math.max(0, z - lo) / (top - lo) * (H - B - 10);
   const col = getComputedStyle($('res')).getPropertyValue('--rc').trim() || '#F2A23A';
   g.font = '11px "IBM Plex Sans", sans-serif'; g.fillStyle = '#8494B2'; g.strokeStyle = 'rgba(132,148,178,.16)'; g.lineWidth = 1;
-  g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(W - R, Y(0)); g.stroke();
-  g.fillText('0', 10, Y(0) + 4);
+  g.beginPath(); g.moveTo(L, Y(lo)); g.lineTo(W - R, Y(lo)); g.stroke();
   const ticks = W < 520 ? 3 : 6;
   for (let i = 0; i <= ticks; i++) { const t = sp * i / ticks, x = X(t); g.fillText(hm(r.logStart + t), Math.min(W - R - 30, Math.max(L, x - 14)), H - 6); }
+  if (r.mode === 'claim' && r.claim != null) {           // the claimed window
+    const a = X(r.claim - r.window - r.logStart), b = X(r.claim + r.window - r.logStart);
+    g.fillStyle = 'rgba(132,148,178,.16)'; g.fillRect(Math.max(L, a), 10, Math.max(2, Math.min(W - R, b) - Math.max(L, a)), H - B - 10);
+  }
   // area under the curve, then the line
   const grad = g.createLinearGradient(0, 10, 0, H - B); grad.addColorStop(0, 'rgba(242,162,58,.35)'); grad.addColorStop(1, 'rgba(242,162,58,0)');
-  g.beginPath(); g.moveTo(X(0), Y(0));
+  g.beginPath(); g.moveTo(X(0), Y(lo));
   c.forEach((z, i) => g.lineTo(X(i * r.curveSeconds / n), Y(z)));
-  g.lineTo(X((n - 1) * r.curveSeconds / n), Y(0)); g.closePath(); g.fillStyle = grad; g.fill();
+  g.lineTo(X((n - 1) * r.curveSeconds / n), Y(lo)); g.closePath(); g.fillStyle = grad; g.fill();
   g.strokeStyle = '#F2A23A'; g.lineWidth = 1.4; g.beginPath();
   c.forEach((z, i) => { const x = X(i * r.curveSeconds / n), y = Y(z); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
-  if (hasTime(r.verdict)) {
-    const bx = X(r.start - r.logStart), by = Y(r.strength);
+  const t = shownTime(r);
+  if (t != null) {
+    const i = Math.min(n - 1, Math.max(0, Math.round((t - r.logStart) / r.curveSeconds * n)));
+    let z = c[i]; for (let q = Math.max(0, i - 1); q <= Math.min(n - 1, i + 1); q++) z = Math.max(z, c[q]);
+    const bx = X(t - r.logStart), by = Y(z);
     g.fillStyle = col; g.beginPath(); g.arc(bx, by, 5.5, 0, 7); g.fill();
     g.strokeStyle = col; g.globalAlpha = .4; g.beginPath(); g.arc(bx, by, 10, 0, 7); g.stroke(); g.globalAlpha = 1;
-    const label = hms(r.start), tw = g.measureText(label).width;
+    const label = hms(t), tw = g.measureText(label).width;
     g.fillStyle = '#F4F1EA'; g.fillText(label, Math.min(W - R - tw, Math.max(L, bx - tw / 2)), Math.max(12, by - 14));
   }
 }
@@ -4035,16 +4190,24 @@ new ResizeObserver(() => drawCurve()).observe($('fig'));
 // ---------- copy and reset ----------
 $('copy').addEventListener('click', async () => {
   const r = lastR; if (!r) return;
-  const t = !hasTime(r.verdict)
-    ? `GridPrint: ${r.verdict === 'NO VERDICT' ? 'no verdict (window too short)' : 'no match'} for "${file ? file.name : 'recording'}" in ${$('station').value}'s log (${$('summary').textContent})`
-    : `GridPrint: "${file ? file.name : 'recording'}" started at ${hms(r.start, true)} PKT on ${day(r.start)} (${r.verdict}, coincidence ${odds(r.chance)}, station ${$('station').value})`;
+  const name = file ? file.name : 'recording', st = $('station').value;
+  const claimTxt = r.mode === 'claim' ? `claimed ${hms(r.claim)} PKT on ${day(r.claim)} +- ${winText(r.window)}` : '';
+  const t = r.mode === 'claim'
+    ? (hasTime(r.verdict)
+      ? `GridPrint: "${name}" ${claimTxt}: ${r.verdict}, started at ${hms(r.start, true)} PKT (coincidence ${odds(r.logp)}, station ${st})`
+      : r.verdict === 'CLAIM CONTRADICTED'
+        ? `GridPrint: "${name}" ${claimTxt}: CLAIM CONTRADICTED, it fits ${hms(r.blind.start, true)} PKT on ${day(r.blind.start)} instead (coincidence ${odds(r.blind.logp)}, station ${st})`
+        : `GridPrint: "${name}" ${claimTxt}: ${r.verdict} (station ${st})`)
+    : !hasTime(r.verdict)
+      ? `GridPrint: ${r.verdict === 'NO VERDICT' ? 'no verdict (window too short)' : 'no match'} for "${name}" in ${st}'s log (${$('summary').textContent})`
+      : `GridPrint: "${name}" started at ${hms(r.start, true)} PKT on ${day(r.start)} (${r.verdict}, coincidence ${odds(r.logp)}, station ${st})`;
   try { await navigator.clipboard.writeText(t); $('copy').textContent = 'Copied'; }
   catch (e) { $('copy').textContent = 'Copy blocked'; }
   setTimeout(() => { $('copy').textContent = 'Copy result'; }, 1600);
 });
 $('again').addEventListener('click', () => {
   if (busy) return;
-  file = null; audio = null; lastR = null; decoding = null;
+  file = null; audio = null; lastR = null; decoding = null; claimTouched = false; modeTouched = false; claimSrc = ''; $('claimT').value = '';
   $('file').value = ''; $('finfo').classList.remove('on'); $('drop').hidden = false;
   $('res').classList.remove('on'); $('err').classList.remove('on'); $('c2').classList.add('dim');
   refresh(); window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
@@ -4053,55 +4216,114 @@ refresh();
 })();
 '''
 CHECK_WORKER = r'''// GridPrint recording check: the matcher, run in a Web Worker so the page stays responsive.
-// A JavaScript port of analysis/match.py (same steps, same verdict). tools/parity_test.py checks they agree. The recording never leaves the browser.
+// A JavaScript port of analysis/match.py version 5 (same steps, same numbers, same verdicts).
+// tools/parity_test.py runs both on the same input and fails if they disagree. The recording never leaves the browser.
 //
-//   in : {audio: Float32Array (mono, 8000 samples/s), csv: station log text, from, to (unix s), harmonics: [1..8]}
+//   in : {audio: Float32Array (mono, 8000 samples/s), csv: station log text of the day to search,
+//         from, to (unix s, optional: trim that log),
+//         claim (unix s of the claimed start, or null for a blind search), window (s either side of the claim, default 300),
+//         otherCsvs: [log text of OTHER days] (claimed mode: wrong times for sure, so the bar is set by 12 h or more)}
 //   out: progress messages, then {type:'done', result} or {type:'error', message}
 'use strict';
 
-const FS = 8000, FB = 20;            // input rate; samples per second after shifting each hum line to 0 Hz
-const COARSE_BLOCKS = 48;
-// verdict tiers by the chance of a coincidence ("1 in N"), same as match.py VERDICTS
-const VERDICTS = [[1e-3, 'MATCH'], [1e-2, 'LIKELY'], [5e-2, 'POSSIBLE']];
-const NULL_WINDOW = 300, NULL_SKIP = 60;   // seconds per stretch of wrong times (never shrunk); seconds left out either side of the best
-// each reading is the average over the second BEFORE its timestamp (both stations), as in match.py READING_LAG
-const READING_LAG = 0.5;
-const MIN_STRETCHES = 24;                  // stretches needed for a verdict (about 2 hours of usable log), as in match.py
+const FS = 8000, FB = 20;                 // input rate; samples per second after shifting each hum line to 0 Hz
+const HS = [1, 2, 3, 4, 5, 6, 7, 8];      // hum lines used: h x 50 Hz
+const CHUNK_S = 60;                       // seconds added up in step; longer recordings are cut into pieces this long
+const VERDICTS = [[3.0, 'MATCH'], [2.0, 'LIKELY'], [1.3, 'POSSIBLE']];   // -log10 of the chance of a coincidence
+const MIN_LOG_S = 2 * 3600 + 600;         // blind search needs about 2 h of usable log
+const PEAK_GAP = 30, N_PEAKS = 41;        // seconds between two "different" candidate times; candidates for the blind verdict
+const MIN_NULL_S = 12 * 3600;             // claimed-time mode: wrong-time log needed (seconds), across days
+const WINDOWS_NOTCH = 99.80;              // Hz: Windows audio adds a steady comb at k x 99.80 Hz
+const READING_LAG = 0.5;                  // each reading is the average over the second BEFORE its timestamp (match.py)
+const COMBS = ['mix', 'h2', 'hw'];        // three ways of weighing the hum lines, as in match.py
+const LN2 = Math.log(2);
 
-// ---------- FFT (iterative radix-2, in place, complex as two Float64Arrays) ----------
-const twCache = new Map();
-function twiddles(n) {
-  let t = twCache.get(n);
-  if (!t) {
-    t = { c: new Float64Array(n / 2), s: new Float64Array(n / 2) };
-    for (let i = 0; i < n / 2; i++) { t.c[i] = Math.cos(2 * Math.PI * i / n); t.s[i] = -Math.sin(2 * Math.PI * i / n); }
-    twCache.set(n, t);
+// ---------- FFT: iterative radix-2 for powers of 2, Bluestein for any other length (match.py uses exact lengths) ----------
+// per length: bit-reversal table and one contiguous twiddle table per stage (entries half..2*half-1 for a stage of size 2*half)
+const plans = new Map();
+function plan(n) {
+  let p = plans.get(n);
+  if (!p) {
+    const rev = new Uint32Array(n);
+    for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; rev[i] = j; }
+    const c = new Float64Array(n), s = new Float64Array(n);
+    for (let half = 1; half < n; half <<= 1) for (let k = 0; k < half; k++) { const a = Math.PI * k / half; c[half + k] = Math.cos(a); s[half + k] = -Math.sin(a); }
+    if (plans.size > 4) plans.clear();
+    p = { rev, c, s };
+    plans.set(n, p);
   }
-  return t;
+  return p;
 }
 function fft(re, im, inverse) {
-  const n = re.length, tw = twiddles(n);
-  for (let i = 1, j = 0; i < n; i++) {
-    let bit = n >> 1;
-    for (; j & bit; bit >>= 1) j ^= bit;
-    j ^= bit;
-    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
-  }
+  const n = re.length, { rev, c, s } = plan(n);
+  for (let i = 1; i < n; i++) { const j = rev[i]; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
   const sg = inverse ? -1 : 1;
-  for (let len = 2; len <= n; len <<= 1) {
-    const half = len >> 1, step = n / len;
+  for (let half = 1; half < n; half <<= 1) {
+    const len = half << 1;
     for (let i = 0; i < n; i += len) {
       for (let k = 0; k < half; k++) {
-        const wr = tw.c[k * step], wi = sg * tw.s[k * step];
-        const a = i + k, b = a + half;
+        const wr = c[half + k], wi = sg * s[half + k], a = i + k, b = a + half;
         const xr = re[b] * wr - im[b] * wi, xi = re[b] * wi + im[b] * wr;
         re[b] = re[a] - xr; im[b] = im[a] - xi; re[a] += xr; im[a] += xi;
       }
     }
   }
-  if (inverse) for (let i = 0; i < n; i++) { re[i] /= n; im[i] /= n; }
+  if (inverse) { const q = 1 / n; for (let i = 0; i < n; i++) { re[i] *= q; im[i] *= q; } }
 }
 const pow2 = n => { let p = 1; while (p < n) p <<= 1; return p; };
+const bsCache = new Map();
+function chirp(n, inverse) {
+  const key = n + (inverse ? 'i' : 'f');
+  let c = bsCache.get(key);
+  if (!c) {
+    const M = pow2(2 * n - 1), wr = new Float64Array(n), wi = new Float64Array(n), br = new Float64Array(M), bi = new Float64Array(M);
+    const sg = inverse ? 1 : -1;
+    for (let k = 0; k < n; k++) {
+      const a = Math.PI * ((k * k) % (2 * n)) / n;          // k^2 mod 2n keeps the angle exact for long inputs
+      wr[k] = Math.cos(a); wi[k] = sg * Math.sin(a);
+    }
+    for (let k = 0; k < n; k++) { br[k] = wr[k]; bi[k] = -wi[k]; if (k) { br[M - k] = wr[k]; bi[M - k] = -wi[k]; } }
+    fft(br, bi, false);
+    if (bsCache.size > 6) bsCache.clear();
+    c = { M, wr, wi, br, bi };
+    bsCache.set(key, c);
+  }
+  return c;
+}
+// DFT of any length, like numpy/scipy fft/ifft (inverse divides by n). Returns new arrays.
+function dft(re, im, inverse) {
+  const n = re.length;
+  if ((n & (n - 1)) === 0) { const r = Float64Array.from(re), i = Float64Array.from(im); fft(r, i, inverse); return { re: r, im: i }; }
+  const { M, wr, wi, br, bi } = chirp(n, inverse);
+  const ar = new Float64Array(M), ai = new Float64Array(M);
+  for (let k = 0; k < n; k++) { ar[k] = re[k] * wr[k] - im[k] * wi[k]; ai[k] = re[k] * wi[k] + im[k] * wr[k]; }
+  fft(ar, ai, false);
+  for (let k = 0; k < M; k++) { const r = ar[k] * br[k] - ai[k] * bi[k]; ai[k] = ar[k] * bi[k] + ai[k] * br[k]; ar[k] = r; }
+  fft(ar, ai, true);
+  const or = new Float64Array(n), oi = new Float64Array(n), s = inverse ? 1 / n : 1;
+  for (let k = 0; k < n; k++) { or[k] = (ar[k] * wr[k] - ai[k] * wi[k]) * s; oi[k] = (ar[k] * wi[k] + ai[k] * wr[k]) * s; }
+  return { re: or, im: oi };
+}
+// numpy.fft.fftfreq(n, d), computed the same way so band edges fall on the same bins
+function fftfreq(n, d) {
+  const val = 1.0 / (n * d), N = Math.floor((n - 1) / 2) + 1, f = new Float64Array(n);
+  for (let k = 0; k < n; k++) f[k] = (k < N ? k : k - n) * val;
+  return f;
+}
+
+// ---------- small numpy helpers ----------
+function median(a) { const s = Float64Array.from(a).sort(); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+const roundHalfEven = x => { const r = Math.round(x); return Math.abs(x - Math.trunc(x)) === 0.5 ? 2 * Math.round(x / 2) : r; };
+function boxSame(a, M, scale) {           // numpy.convolve(a, ones(M) * scale, "same"), summed directly like numpy
+  const n = a.length, out = new Float64Array(n), lo = Math.floor((M - 1) / 2);
+  for (let i = 0; i < n; i++) {
+    const j0 = Math.max(0, i + lo - M + 1), j1 = Math.min(n - 1, i + lo);
+    let s = 0; for (let j = j0; j <= j1; j++) s += a[j] * scale;
+    out[i] = s;
+  }
+  return out;
+}
+const logaddexp = (x, y) => { const t = x - y; return t > 0 ? x + Math.log1p(Math.exp(-t)) : y + Math.log1p(Math.exp(t)); };
 
 // ---------- station log -> a clean 1-per-second frequency line (match.py load_log) ----------
 function loadLog(csv, from, to) {
@@ -4113,7 +4335,7 @@ function loadLog(csv, from, to) {
     const status = p.length > 4 ? p[4] : 'OK';
     rows.push([t - READING_LAG, f, status === 'OK' && f > 49 && f < 51]);
   }
-  rows.sort((a, b) => a[0] - b[0]);
+  rows.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2]);   // like Python's tuple sort (ties: frequency, then usable)
   if (rows.length < 2) throw new Error('The station log for that window is empty.');
   const t = rows.map(r => r[0]);
   // readings held back during a Wi-Fi drop arrive in a burst; spread each burst back over the gap before it
@@ -4157,175 +4379,419 @@ function loadLog(csv, from, to) {
 }
 
 // ---------- the hum line h*50 Hz as the log predicts it, shifted to 0 Hz (match.py predicted_hum) ----------
-function predictedHum(log, h) {
-  const L = log.n * FB, re = new Float64Array(L), im = new Float64Array(L);
+// Writes samples [from, from + re.length) (or up to the log's end) into re/im; zero where the log can't be trusted.
+function predictedHumInto(log, h, re, im, from) {
+  const L = log.n * FB, end = Math.min(L, from + re.length);
   let ph = 0;
-  for (let i = 0; i < L; i++) {
+  for (let i = 0; i < end; i++) {
     const x = i / FB, a = Math.min(Math.floor(x), log.n - 1), b = Math.min(a + 1, log.n - 1);
     const f = log.freq[a] + (log.freq[b] - log.freq[a]) * (x - a);
     ph += 2 * Math.PI * h * (f - 50) / FB;
-    if (log.valid[Math.floor(i / FB)]) { re[i] = Math.cos(ph); im[i] = Math.sin(ph); }
+    if (i >= from && log.valid[Math.floor(i / FB)]) { re[i - from] = Math.cos(ph); im[i - from] = Math.sin(ph); }
   }
+  return end - from;
+}
+function predictedHum(log, h) {
+  const L = log.n * FB, re = new Float64Array(L), im = new Float64Array(L);
+  predictedHumInto(log, h, re, im, 0);
   return { re, im };
 }
 
-// ---------- recording -> each hum line shifted to 0 Hz, FB samples/s (match.py hum_line) ----------
-const FIR = (() => {                                   // low-pass at 400 samples/s, cut-off 8 Hz, 201 taps (Hamming)
-  const N = 201, fc = 8 / 400, h = new Float64Array(N); let s = 0;
-  for (let i = 0; i < N; i++) { const m = i - (N - 1) / 2; h[i] = (m === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * m) / (Math.PI * m)) * (0.54 - 0.46 * Math.cos(2 * Math.PI * i / (N - 1))); s += h[i]; }
+// ---------- recording -> each hum line shifted to 0 Hz (match.py clip_line) ----------
+const FIR = (() => {                                   // low-pass at 400 samples/s, cut-off 15 Hz, 201 taps (Hamming)
+  const N = 201, fc = 15.0, fs = 400.0, h = new Float64Array(N); let s = 0;
+  for (let i = 0; i < N; i++) {
+    const m = i - (N - 1) / 2;
+    h[i] = (m === 0 ? 2 * fc / fs : Math.sin(2 * Math.PI * fc / fs * m) / (Math.PI * m)) * (0.54 - 0.46 * Math.cos(2 * Math.PI * i / (N - 1)));
+  }
+  for (let i = 0; i < N; i++) s += h[i];
   for (let i = 0; i < N; i++) h[i] /= s;
   return h;
 })();
-function humLine(audio, h) {
-  const w = 2 * Math.PI * 50 * h / FS, n1 = Math.floor(audio.length / 20);
-  const r1 = new Float64Array(n1), i1 = new Float64Array(n1);
-  let cr = 1, ci = 0; const dr = Math.cos(-w), di = Math.sin(-w);
-  for (let k = 0, idx = 0; k < n1; k++) {                // mix down, then average 20 samples -> 400 samples/s
+// Line h (|f| <= 0.7h Hz around h x 50 Hz) at FB samples/s, and the noise power just outside it (smoothed over 1 s).
+function clipLine(audio, h, notch) {
+  const n1 = Math.floor(audio.length / 20);
+  const cr = new Float64Array(160), ci = new Float64Array(160);   // 50h Hz at 8000/s repeats every 160 samples
+  for (let m = 0; m < 160; m++) { const a = -2 * Math.PI * 50 * h * (m / FS); cr[m] = Math.cos(a); ci[m] = Math.sin(a); }
+  const xr = new Float64Array(n1), xi = new Float64Array(n1);
+  for (let k = 0, idx = 0; k < n1; k++) {                // mix down, then average 20 samples -> 400 /s
     let sr = 0, si = 0;
-    for (let q = 0; q < 20; q++, idx++) {
-      const a = audio[idx]; sr += a * cr; si += a * ci;
-      const t = cr * dr - ci * di; ci = cr * di + ci * dr; cr = t;
+    for (let q = 0; q < 20; q++, idx++) { const a = audio[idx], m = idx % 160; sr += a * cr[m]; si += a * ci[m]; }
+    xr[k] = sr / 20; xi[k] = si / 20;
+  }
+  const n2 = Math.floor(n1 / 10), half = (FIR.length - 1) / 2;
+  const zr = new Float64Array(n2), zi = new Float64Array(n2);
+  for (let k = 0; k < n2; k++) {                          // FIR low-pass ("same"), keep samples 5, 15, 25 ... -> 40 /s
+    const c = 5 + 10 * k; let sr = 0, si = 0;
+    for (let q = 0; q < FIR.length; q++) { const p = c + half - q; if (p >= 0 && p < n1) { sr += FIR[q] * xr[p]; si += FIR[q] * xi[p]; } }
+    zr[k] = sr; zi[k] = si;
+  }
+  const L = n2, Z = dft(zr, zi, false), fz = fftfreq(L, 1 / 40);
+  if (notch) {                                            // Windows comb at k x 99.80 Hz
+    for (let k = 1; k < 9; k++) {
+      const off = WINDOWS_NOTCH * k - 50 * h;
+      if (Math.abs(off) < 0.7 * h) for (let q = 0; q < L; q++) if (Math.abs(fz[q] - off) < 0.03) { Z.re[q] = 0; Z.im[q] = 0; }
     }
-    if ((k & 1023) === 0) { const m = Math.hypot(cr, ci); cr /= m; ci /= m; }   // keep the oscillator on the unit circle
-    r1[k] = sr / 20; i1[k] = si / 20;
   }
-  const n2 = Math.floor(n1 / 20), half = (FIR.length - 1) / 2;
-  const L = pow2(n2), re = new Float64Array(L), im = new Float64Array(L);
-  for (let k = 0; k < n2; k++) {                          // FIR low-pass, keep every 20th -> 20 samples/s
-    const c = k * 20 + 10; let sr = 0, si = 0;
-    for (let q = 0; q < FIR.length; q++) { const p = c + q - half; if (p >= 0 && p < n1) { sr += FIR[q] * r1[p]; si += FIR[q] * i1[p]; } }
-    re[k] = sr; im[k] = si;
+  const ir = new Float64Array(L), ii = new Float64Array(L), nr = new Float64Array(L), ni = new Float64Array(L);
+  const lo = 0.7 * h + 0.5;
+  for (let q = 0; q < L; q++) {
+    const a = Math.abs(fz[q]);
+    if (a <= 0.7 * h) { ir[q] = Z.re[q]; ii[q] = Z.im[q]; }
+    if (a > lo && a <= lo + 4.0) { nr[q] = Z.re[q]; ni[q] = Z.im[q]; }
   }
-  // keep only where the grid can be: 49.3 to 50.7 Hz -> +-0.7*h Hz
-  fft(re, im, false);
-  for (let k = 0; k < L; k++) { const f = (k <= L / 2 ? k : k - L) * FB / L; if (Math.abs(f) > 0.7 * h) { re[k] = 0; im[k] = 0; } }
-  fft(re, im, true);
-  return { re: re.subarray(0, n2), im: im.subarray(0, n2), n: n2 };
+  const zin = dft(ir, ii, true), nref = dft(nr, ni, true);
+  const pw = new Float64Array(L);
+  for (let q = 0; q < L; q++) pw[q] = nref.re[q] ** 2 + nref.im[q] ** 2;
+  const ps = boxSame(pw, 40, 1 / 40);
+  const n = Math.ceil(L / 2), re = new Float64Array(n), im = new Float64Array(n), p = new Float64Array(n);
+  for (let q = 0; q < n; q++) { re[q] = zin.re[2 * q]; im[q] = zin.im[2 * q]; p[q] = ps[2 * q]; }   // 20 /s
+  return { re, im, p, n };
 }
 
-// ---------- the search (match.py block_scores + main) ----------
-function median(a) { const s = Float64Array.from(a).sort(); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+// 1 / (how loud this moment is), as in match.py weights
+function weights(zr, zi, p, floor = 0.3) {
+  const n = zr.length, a2 = new Float64Array(n);
+  for (let i = 0; i < n; i++) a2[i] = zr[i] * zr[i] + zi[i] * zi[i];
+  const pin = boxSame(a2, FB, 1 / FB);
+  const mpin = median(pin), mp = Math.max(median(p), 1e-30), q = new Float64Array(n);
+  for (let i = 0; i < n; i++) q[i] = Math.max(pin[i], p[i] * mpin / mp);
+  const fl = floor * median(q), w = new Float64Array(n);
+  let s = 0;
+  for (let i = 0; i < n; i++) { w[i] = 1.0 / Math.max(q[i], fl); s += w[i]; }
+  const mean = s / n;
+  for (let i = 0; i < n; i++) w[i] /= mean;
+  return w;
+}
 
+// how clearly a steady line shows in band h, without the log (match.py line_snr)
+function lineSnr(zr, zi, w, h) {
+  const N = zr.length, ar = new Float64Array(N), ai = new Float64Array(N);
+  for (let i = 0; i < N; i++) {
+    const hn = 0.5 - 0.5 * Math.cos(2.0 * Math.PI * i / (N - 1)), sw = Math.sqrt(w[i]);
+    ar[i] = zr[i] * sw * hn; ai[i] = zi[i] * sw * hn;
+  }
+  const F = dft(ar, ai, false), f = fftfreq(N, 1 / FB), S = [];
+  for (let k = 0; k < N; k++) if (Math.abs(f[k]) <= 0.7 * h) S.push(F.re[k] ** 2 + F.im[k] ** 2);
+  let mx = -Infinity;
+  for (let i = 0; i < S.length; i++) { const v = (i > 0 ? S[i - 1] : 0) + S[i] + (i + 1 < S.length ? S[i + 1] : 0); if (v > mx) mx = v; }
+  return mx / (median(S) / LN2 + 1e-30);
+}
+
+// log(I0(x) * exp(-x)), x >= 0 (Abramowitz & Stegun 9.8.1/9.8.2; same as match.py)
+function logI0e(x) {
+  if (x <= 3.75) {
+    const t = (x / 3.75) ** 2;
+    return Math.log(1 + t * (3.5156229 + t * (3.0899424 + t * (1.2067492 + t * (0.2659732 + t * (0.0360768 + t * 0.0045813)))))) - x;
+  }
+  const u = 3.75 / x;
+  return Math.log(0.39894228 + u * (0.01328592 + u * (0.00225319 + u * (-0.00157565 + u * (0.00916281 + u * (-0.02057706 + u * (0.02635537 + u * (-0.01647633 + u * 0.00392377)))))))) - 0.5 * Math.log(x);
+}
+function rice(T, d) { const x = 2 * Math.sqrt(d * T); return logI0e(x) + x - d; }
+
+// ---------- every start time: three scores (match.py LogModel, chunk_scores, score_curves) ----------
+// The recording's lines are cut into ~60 s pieces once (prepare); each log is then scored against them.
+function prepare(audio, notch) {
+  const lines = {};
+  for (const h of HS) lines[h] = clipLine(audio, h, notch);
+  const N = Math.min(...HS.map(h => lines[h].n)), dur = N / FB;
+  const nChunks = Math.max(1, roundHalfEven(dur / CHUNK_S));
+  const edges = [];
+  for (let i = 0; i < nChunks; i++) edges.push(Math.trunc(i * (N / nChunks)));
+  edges.push(N);
+  const chunks = [];
+  for (let c = 0; c < nChunks; c++) {
+    const a = edges[c], b = edges[c + 1], ch = { a, n: b - a, z: {}, w: {}, dl: {} };
+    for (const h of HS) {
+      const zr = lines[h].re.slice(a, b), zi = lines[h].im.slice(a, b), w = weights(zr, zi, lines[h].p.slice(a, b));
+      ch.z[h] = { re: zr, im: zi }; ch.w[h] = w;
+      ch.dl[h] = Math.min(Math.max(lineSnr(zr, zi, w, h) - 10.0, 1.0), 60.0);
+    }
+    chunks.push(ch);
+  }
+  return { lines, N, dur, chunks };
+}
+
+function scoreCurves(rec, log, onProgress) {
+  const N = rec.N, nE = log.n * FB, nfft = pow2(nE + N), nLag = nE - N + 1;
+  const total = { mix: new Float64Array(nLag), h2: new Float64Array(nLag), hw: new Float64Array(nLag) };
+  // |E|^2 is the same for every line: 1 where the log is usable, else 0
+  const E2r = new Float64Array(nfft), E2i = new Float64Array(nfft);
+  for (let i = 0; i < nE; i++) E2r[i] = log.valid[Math.floor(i / FB)];
+  fft(E2r, E2i, false);
+  const ER = new Float64Array(nfft), EI = new Float64Array(nfft), Ar = new Float64Array(nfft), Ai = new Float64Array(nfft);
+  const den = new Float64Array(nLag), t = new Float64Array(nLag), g = new Float64Array(nLag);
+  const skip = rec.chunks.map(() => false), goodcov = rec.chunks.map(() => null);
+  const m = HS.reduce((a, b) => a + b, 0) / HS.length;
+  HS.forEach((h, hi) => {
+    if (onProgress) onProgress(hi / HS.length, h);
+    ER.fill(0); EI.fill(0);
+    predictedHumInto(log, h, ER, EI, 0);
+    fft(ER, EI, false);
+    rec.chunks.forEach((ch, ci) => {
+      if (skip[ci]) return;
+      const n = ch.n, off = ch.a, w = ch.w[h], zr = ch.z[h].re, zi = ch.z[h].im, o = n - 1 + off;
+      // den = sum of the weights over usable log at each start time
+      Ar.fill(0); Ai.fill(0);
+      for (let q = 0; q < n; q++) Ar[n - 1 - q] = w[q];
+      fft(Ar, Ai, false);
+      for (let q = 0; q < nfft; q++) { const r = E2r[q] * Ar[q] - E2i[q] * Ai[q]; Ai[q] = E2r[q] * Ai[q] + E2i[q] * Ar[q]; Ar[q] = r; }
+      fft(Ar, Ai, true);
+      for (let L = 0; L < nLag; L++) den[L] = Math.max(Ar[o + L], 1e-3 * n);
+      if (h === HS[0]) {
+        const gc = new Uint8Array(Math.ceil(nLag / 7)); let cnt = 0;
+        for (let i = 0; i < gc.length; i++) { gc[i] = den[i * 7] > 0.7 * n ? 1 : 0; cnt += gc[i]; }
+        if (cnt < 50) { skip[ci] = true; return; }
+        goodcov[ci] = gc;
+      }
+      const gc = goodcov[ci];
+      // cross-correlation of the weighted line with the prediction
+      Ar.fill(0); Ai.fill(0);
+      let ez = 0, sw = 0, sw2 = 0;
+      for (let q = 0; q < n; q++) {
+        Ar[n - 1 - q] = zr[q] * w[q]; Ai[n - 1 - q] = -zi[q] * w[q];          // conj(tmpl[::-1])
+        ez += w[q] * (zr[q] * zr[q] + zi[q] * zi[q]); sw += w[q]; sw2 += w[q] * w[q];
+      }
+      fft(Ar, Ai, false);
+      for (let q = 0; q < nfft; q++) { const r = ER[q] * Ar[q] - EI[q] * Ai[q]; Ai[q] = ER[q] * Ai[q] + EI[q] * Ar[q]; Ar[q] = r; }
+      fft(Ar, Ai, true);
+      const neff = (1.4 * h / FB) * sw * sw / sw2;
+      for (let L = 0; L < nLag; L++) {
+        const tt = (Ar[o + L] ** 2 + Ai[o + L] ** 2) / den[L];
+        t[L] = tt;
+        const rho2 = Math.min(tt / ez, 1 - 1e-6);
+        g[L] = -neff * Math.log1p(-rho2);
+      }
+      const ts = [], gs = [];
+      for (let i = 0; i < gc.length; i++) if (gc[i]) { ts.push(t[i * 7]); gs.push(g[i * 7]); }
+      const tn = median(ts) / LN2, gn = Math.max(median(gs) / LN2, 1.0), dl = ch.dl[h], wh = h / m;
+      const mix = total.mix, hw = total.hw, h2 = total.h2, l5 = Math.log(0.5);
+      for (let L = 0; L < nLag; L++) {
+        const T = t[L] / tn;
+        mix[L] += logaddexp(l5, l5 + rice(T, dl));
+        hw[L] += wh * (g[L] / gn);
+        if (h === 2) h2[L] += T;
+      }
+    });
+  });
+  if (onProgress) onProgress(1, null);
+  const k = Math.floor(nLag / FB), nDur = Math.ceil(rec.dur);
+  const kk = Math.min(k, log.n - nDur + 1);
+  const ok = new Uint8Array(kk);
+  let run = 0;
+  for (let i = 0; i < nDur && i < log.n; i++) run += log.valid[i];
+  for (let i = 0; i < kk; i++) { ok[i] = run / nDur >= 0.7 ? 1 : 0; if (i + nDur < log.n) run += log.valid[i + nDur] - log.valid[i]; }
+  const out = { ok, k: kk, t0: log.s0 };
+  for (const c of COMBS) {
+    const A = total[c], S = new Float64Array(kk), sub = new Uint8Array(kk);
+    for (let i = 0; i < kk; i++) {
+      let b = 0; for (let q = 1; q < FB; q++) if (A[i * FB + q] > A[i * FB + b]) b = q;
+      S[i] = ok[i] ? A[i * FB + b] : -Infinity; sub[i] = b;
+    }
+    out[c] = S; out[c + '_sub'] = sub;
+  }
+  return out;
+}
+
+// ---------- how sure: blind search (match.py top_peaks, isolation_logp, blind) ----------
+function topPeaks(S, m, gap = PEAK_GAP) {
+  const n = S.length, Sf = new Float64Array(n);
+  for (let i = 0; i < n; i++) Sf[i] = isFinite(S[i]) ? S[i] : -1e300;
+  const cand = [];
+  for (let i = 0; i < n; i++) {
+    if (!isFinite(S[i])) continue;
+    let mx = -1e300;
+    for (let j = Math.max(0, i - gap); j <= Math.min(n - 1, i + gap); j++) if (Sf[j] > mx) mx = Sf[j];
+    if (Sf[i] === mx) cand.push(i);
+  }
+  cand.sort((a, b) => Sf[b] - Sf[a]);                    // stable, like argsort(kind="stable")
+  const taken = [];
+  for (const c of cand) {
+    if (taken.every(t => Math.abs(c - t) > gap)) { taken.push(c); if (taken.length >= m) break; }
+  }
+  return { vals: taken.map(i => Sf[i]), pos: taken };
+}
+
+function isolationLogp(vals, m = N_PEAKS - 1) {
+  m = Math.min(m, vals.length - 1);
+  if (m < 8) return 0.0;
+  let s = 0;
+  for (let i = 2; i <= m; i++) s += i * (vals[i - 1] - vals[i]);
+  const beta = s / (m - 1) + 1e-12, n = m - 1;
+  return n * Math.log10(1 + (vals[0] - vals[1]) / (n * beta));
+}
+
+function blind(C) {
+  let best = null;
+  for (const c of COMBS) {
+    const { vals, pos } = topPeaks(C[c], N_PEAKS);
+    if (!pos.length) continue;
+    const lp = isolationLogp(vals) - Math.log10(COMBS.length), b = pos[0];
+    const t = C.t0 + b + C[c + '_sub'][b] / FB;
+    if (best === null || lp > best.logp) {
+      best = { logp: lp, start: t, comb: c, score: vals[0],
+        second: pos.length > 1 ? C.t0 + pos[1] : null, secondScore: vals.length > 1 ? vals[1] : NaN };
+    }
+  }
+  return best;
+}
+
+// ---------- how sure: claimed time (match.py _gpd_fit, tail_logp, claimed) ----------
+function gpdFit(ex) {
+  ex = Float64Array.from(ex).sort();
+  const n = ex.length;
+  let b0 = 0, b1 = 0;
+  for (let i = 0; i < n; i++) { b0 += ex[i]; b1 += ex[i] * i / (n - 1); }
+  b0 /= n; b1 /= n;
+  const den = b0 - 2 * b1;
+  if (den <= 1e-12) return [0.0, Math.max(b0, 1e-9)];
+  const k = b0 / den - 2;
+  return [Math.min(Math.max(-k, -0.5), 0.5), Math.max(2 * b0 * b1 / den, 1e-9)];
+}
+
+function tailLogp(nullPeaks, nullSeconds, x, nSearch, nExc = 100) {
+  const pk = Float64Array.from(nullPeaks).sort().reverse();
+  nExc = Math.min(nExc, pk.length - 1);
+  if (nExc < 10) return 0.0;
+  const u = pk[nExc];
+  let lam;
+  if (x <= u) {
+    let c = 0; for (const v of pk) if (v >= x) c++;
+    lam = c / nullSeconds;
+  } else {
+    const ex = []; for (let i = 0; i < nExc; i++) ex.push(pk[i] - u);
+    const [xi, sig] = gpdFit(ex), y = x - u;
+    let ls;
+    if (Math.abs(xi) < 1e-6) ls = -y / sig;
+    else { const zz = 1 + xi * y / sig; ls = zz <= 0 ? -Infinity : -Math.log(zz) / xi; }
+    lam = nExc / nullSeconds * Math.exp(ls);
+  }
+  const mu = lam * nSearch;
+  if (mu > 1e-6) return -Math.log10(Math.max(-Math.expm1(-mu), 1e-300));
+  return -Math.log10(Math.max(mu, 1e-300));
+}
+
+const countFinite = (S, a = 0, b = S.length) => { let c = 0; for (let i = Math.max(0, a); i < Math.min(S.length, b); i++) if (isFinite(S[i])) c++; return c; };
+
+function claimed(C, tClaim, W, others) {
+  let best = null, nullMax = 0, covered = false;
+  for (const c of COMBS) {
+    const S = C[c], ctr = roundHalfEven(tClaim - C.t0);
+    const lo = Math.max(0, ctr - W), hi = Math.min(S.length, ctr + W + 1);
+    if (hi <= lo) continue;
+    let b = -1;
+    for (let i = lo; i < hi; i++) if (isFinite(S[i]) && (b < 0 || S[i] > S[b])) b = i;
+    if (b < 0) continue;
+    covered = true;
+    const { vals, pos } = topPeaks(S, 1500), nul = [];
+    pos.forEach((p, i) => { if (p < lo - 60 || p > hi + 60) nul.push(vals[i]); });
+    let nNull = countFinite(S) - countFinite(S, lo - 60, hi + 60);
+    for (const O of others) { for (const v of topPeaks(O[c], 1500).vals) nul.push(v); nNull += countFinite(O[c]); }
+    nullMax = Math.max(nullMax, nNull);
+    if (nNull < MIN_NULL_S) continue;
+    const lp = tailLogp(nul, nNull, S[b], countFinite(S, lo, hi)) - Math.log10(COMBS.length);
+    if (best === null || lp > best.logp) best = { logp: lp, start: C.t0 + b + C[c + '_sub'][b] / FB, comb: c, score: S[b] };
+  }
+  return { best, nullSeconds: nullMax, covered };
+}
+
+const tier = logp => { for (const [lim, name] of VERDICTS) if (logp >= lim) return name; return 'NO MATCH'; };
+
+// ---------- which hum lines carry it, and how much of each follows the grid, per 30 s (match.py hum_lock, display only) ----------
+function humLock(rec, log, start) {
+  const lag = roundHalfEven((start - log.s0) * FB), N = rec.N, B = 30 * FB, tr = [], used = [];
+  const er = new Float64Array(N), ei = new Float64Array(N);
+  for (const h of HS) {
+    const z = rec.lines[h];
+    er.fill(0); ei.fill(0);
+    if (lag < 0 || predictedHumInto(log, h, er, ei, lag) < N) continue;
+    const v = [];
+    for (let i = 0; i < N - FB; i += B) {
+      let dr = 0, di = 0, en = 0;
+      const e = Math.min(N, i + B);
+      for (let q = i; q < e; q++) {
+        const r = z.re[q], m = z.im[q];
+        dr += r * er[q] + m * ei[q]; di += r * ei[q] - m * er[q]; en += r * r + m * m;   // vdot(z, E) = sum conj(z) * E
+      }
+      v.push((dr * dr + di * di) / ((e - i) * (en + 1e-20)));
+    }
+    tr.push(v);
+    if (v.reduce((a, b) => a + b, 0) / v.length > 0.05) used.push(50 * h);
+  }
+  if (!tr.length) return { used, trace: [] };
+  const n = Math.min(...tr.map(v => v.length)), trace = [];
+  for (let i = 0; i < n; i++) trace.push(Math.max(...tr.map(v => v[i])));
+  return { used, trace };
+}
+
+// ---------- the whole check (match.py main) ----------
 function run(msg, post) {
-  const hs = msg.harmonics || [1, 2, 3, 4, 5, 6, 7, 8];
+  post = post || (() => {});
+  const claim = msg.claim == null ? null : +msg.claim, W = Math.round(msg.window || 300);
+  const others = claim == null ? [] : (msg.otherCsvs || []);
+  const nLogs = 1 + others.length;
   post({ type: 'progress', stage: 'log', p: 0 });
   const log = loadLog(msg.csv, msg.from, msg.to);
-  const usable = log.valid.reduce((a, b) => a + b, 0) / log.n;
-  const audio = msg.audio, dur = audio.length / FS;
-  if (dur < 8) throw new Error('Too short: GridPrint needs at least 8 seconds of sound.');
-  if (dur > log.n - 10) throw new Error('The recording is longer than the search window. Widen the window.');
-  let BLOCK_S = 16;
-  if (dur < 4 * BLOCK_S) BLOCK_S = Math.max(2, Math.floor(dur / 4));
-  const B = BLOCK_S * FB, nDur = Math.ceil(dur);
-
-  const curves = {}, lines = {}, Es = {};
-  let ok = null, k = 0;
-  hs.forEach((h, hi) => {
-    post({ type: 'progress', stage: 'search', p: hi / hs.length, h });
-    const z = humLine(audio, h), E = predictedHum(log, h);
-    lines[h] = z; Es[h] = E;
-    const nBlocks = Math.floor(z.n / B);
-    const energy = [];
-    for (let b = 0; b < nBlocks; b++) { let e = 0; for (let q = b * B; q < (b + 1) * B; q++) e += z.re[q] ** 2 + z.im[q] ** 2; energy.push([e, b]); }
-    const pick = energy.sort((a, c) => a[0] - c[0]).slice(0, COARSE_BLOCKS).map(x => x[1]);
-    const nFFT = pow2(E.re.length + B), nLag = E.re.length - z.n + 1;
-    const ER = new Float64Array(nFFT), EI = new Float64Array(nFFT);
-    ER.set(E.re); EI.set(E.im); fft(ER, EI, false);
-    const total = new Float64Array(nLag), SR = new Float64Array(nFFT), SI = new Float64Array(nFFT);
-    pick.forEach((b, bi) => {
-      SR.fill(0); SI.fill(0); let en = 1e-20;
-      for (let q = 0; q < B; q++) { const r = z.re[b * B + q], i = z.im[b * B + q]; en += r * r + i * i; SR[B - 1 - q] = r; SI[B - 1 - q] = -i; }  // conj(seg[::-1])
-      fft(SR, SI, false);
-      for (let q = 0; q < nFFT; q++) { const r = ER[q] * SR[q] - EI[q] * SI[q], i = ER[q] * SI[q] + EI[q] * SR[q]; SR[q] = r; SI[q] = i; }
-      fft(SR, SI, true);
-      const o = B - 1 + b * B;
-      for (let L = 0; L < nLag; L++) total[L] += (SR[o + L] ** 2 + SI[o + L] ** 2) / (B * en);
-      if ((bi & 7) === 7) post({ type: 'progress', stage: 'search', p: (hi + bi / pick.length) / hs.length, h });
-    });
-    for (let L = 0; L < nLag; L++) total[L] /= pick.length;
-    k = Math.floor(nLag / FB);
-    const c = total.subarray(0, k * FB);
-    if (!ok) {
-      ok = new Uint8Array(k); let run = 0;
-      for (let i = 0; i < nDur && i < log.n; i++) run += log.valid[i];
-      for (let i = 0; i < k; i++) { ok[i] = run / nDur >= 0.7 ? 1 : 0; if (i + nDur < log.n) run += log.valid[i + nDur] - log.valid[i]; }
-      if (ok.reduce((a, b) => a + b, 0) < 60) throw new Error('Less than a minute of usable station log covers a recording this long. Pick a window when the station was on the real grid.');
-    }
-    const perSec = new Float64Array(k);
-    for (let i = 0; i < k; i++) { let m = -Infinity; for (let q = 0; q < FB; q++) m = Math.max(m, c[i * FB + q]); perSec[i] = m; }
-    const okv = []; for (let i = 0; i < k; i++) if (ok[i]) okv.push(perSec[i]);
-    const med = median(okv), mad = 1.4826 * median(okv.map(v => Math.abs(v - med))) + 1e-12;
-    const zc = new Float64Array(k * FB);
-    for (let i = 0; i < k * FB; i++) { zc[i] = ok[Math.floor(i / FB)] ? (c[i] - med) / mad : 0; }
-    curves[h] = zc;
-  });
-
-  // Evidence at each start time (match.py): add up every hum line at that exact instant (positive part, squared,
-  // then square-rooted so it is in z units). No line is picked, weighted or dropped.
-  const combined = new Float64Array(k * FB);
-  for (let i = 0; i < k * FB; i++) { let s = 0; for (const h of hs) { const v = curves[h][i]; if (v > 0) s += v * v; } combined[i] = Math.sqrt(s); }
-  const S = new Float64Array(k);
-  for (let i = 0; i < k; i++) { let m = -Infinity; for (let q = 0; q < FB; q++) m = Math.max(m, combined[i * FB + q]); S[i] = ok[i] ? m : -Infinity; }
-  let best = 0; for (let i = 1; i < k; i++) if (S[i] > S[best]) best = i;
-  let sub = 0; for (let q = 1; q < FB; q++) if (combined[best * FB + q] > combined[best * FB + sub]) sub = q;
-  const lag = best * FB + sub;
-  let second = -1; for (let i = 0; i < k; i++) if (Math.abs(i - best) > 30 && (second < 0 || S[i] > S[second])) second = i;
-  const sBest = S[best], s2 = second >= 0 && isFinite(S[second]) ? S[second] : 0;
-
-  // Verdict (match.py): the chance that a score this high turns up at SOME wrong time in this search by pure
-  // coincidence. Best score per stretch of W wrong seconds, Gumbel fitted by moments, scaled to the number of
-  // stretches searched (the more hours searched, the more chances a coincidence gets).
-  let okSum = 0; for (let i = 0; i < k; i++) okSum += ok[i];
-  const W = NULL_WINDOW, maxima = [];
-  for (let s0 = 0; s0 + W <= k; s0 += W) {
-    if (Math.abs(s0 + W / 2 - best) < W / 2 + NULL_SKIP) continue;
-    let m = -Infinity, fin = 0;
-    for (let i = s0; i < s0 + W; i++) if (isFinite(S[i])) { fin++; if (S[i] > m) m = S[i]; }
-    if (fin / W > 0.5) maxima.push(m);
-  }
-  let chance = NaN;
-  if (maxima.length >= MIN_STRETCHES) {
-    const n = maxima.length, mean = maxima.reduce((a, b) => a + b, 0) / n;
-    const sd = Math.sqrt(maxima.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
-    const beta = Math.max(sd * Math.sqrt(6) / Math.PI, 1e-9), mu = mean - 0.5772 * beta;
-    chance = 1 - Math.exp(-(okSum / W) * Math.exp(-(sBest - mu) / beta));
-    chance = Math.min(Math.max(chance, 1e-12), 1);
-  }
-  let verdict = 'NO MATCH';
-  for (const [lim, name] of VERDICTS) if (chance < lim) { verdict = name; break; }
-  if (!isFinite(chance)) verdict = 'NO VERDICT';
-
-  // which hum lines carry it (display only), and how much of the hum band follows the grid, block by block
-  let used = hs.filter(h => curves[h][lag] >= 3);
-  const wl = {}; hs.forEach(h => { wl[h] = Math.max(curves[h][lag], 0); });
-  const carrying = used.map(h => 50 * h);
-  if (!used.length) { used = hs.slice(); hs.forEach(h => { wl[h] = 1; }); }
-  const nBlocks = Math.floor(lines[hs[0]].n / B), perBlock = new Float64Array(nBlocks);
-  const wsum = used.reduce((a, h) => a + wl[h], 0) || 1;
-  used.forEach(h => {
-    const z = lines[h], E = Es[h];
-    for (let b = 0; b < nBlocks; b++) {
-      let dr = 0, di = 0, en = 1e-20;
-      for (let q = b * B; q < (b + 1) * B; q++) {
-        const er = E.re[lag + q], ei = E.im[lag + q], r = z.re[q], i = z.im[q];
-        dr += r * er + i * ei; di += r * ei - i * er; en += r * r + i * i;   // vdot(seg, e) = sum conj(seg)*e
-      }
-      perBlock[b] += wl[h] * (dr * dr + di * di) / (B * en) / wsum;
-    }
-  });
-  const step = Math.max(1, Math.round(30 / BLOCK_S)), trace = [];
-  for (let i = 0; i < nBlocks; i += step) { let s = 0, c = 0; for (let q = i; q < Math.min(nBlocks, i + step); q++) { s += perBlock[q]; c++; } trace.push(s / c); }
-  const Z = S.map(v => isFinite(v) ? v : 0);
-
-  // the strength curve, shrunk to at most 1200 points for the chart
-  const pts = Math.min(1200, k), curve = [];
-  for (let i = 0; i < pts; i++) { const a = Math.floor(i * k / pts), b = Math.max(a + 1, Math.floor((i + 1) * k / pts)); let m = -Infinity; for (let q = a; q < b; q++) m = Math.max(m, Z[q]); curve.push(+m.toFixed(2)); }
-
-  return {
-    verdict, chance, start: log.s0 + lag / FB, strength: sBest, secondStart: log.s0 + Math.max(0, second), secondStrength: s2,
-    lock: perBlock.reduce((a, b) => a + b, 0) / Math.max(1, nBlocks), trace, traceStep: step * BLOCK_S,
-    used: carrying, duration: dur, logStart: log.s0, logSeconds: log.n, usable, curve, curveSeconds: k
+  let usableS = 0; for (let i = 0; i < log.n; i++) usableS += log.valid[i];
+  const audio = msg.audio, dur0 = audio.length / FS;
+  if (dur0 < 8) throw new Error('Too short: GridPrint needs at least 8 seconds of sound.');
+  if (dur0 > log.n - 10) throw new Error('The recording is longer than the station log we have for it. Widen the window.');
+  post({ type: 'progress', stage: 'prepare', p: 0.02 });
+  const rec = prepare(audio, msg.notch !== false);
+  const prog = i => (p, h) => post({ type: 'progress', stage: 'search', p: 0.04 + 0.94 * (i + p) / nLogs, h, log: i, logs: nLogs });
+  const C = scoreCurves(rec, log, prog(0));
+  let okSum = 0; for (let i = 0; i < C.k; i++) okSum += C.ok[i];
+  if (okSum < 60) throw new Error('Less than a minute of usable station log covers a recording this long. Pick a time when the station was on the real grid.');
+  const B = blind(C), enough = okSum >= MIN_LOG_S;
+  const res = {
+    mode: claim == null ? 'blind' : 'claim', duration: rec.dur, logStart: log.s0, logSeconds: log.n, usable: usableS / log.n,
+    blind: { start: B.start, logp: B.logp, tier: enough ? tier(B.logp) : 'NO VERDICT', enough, comb: B.comb },
+    strength: B.score, secondStart: B.second, secondStrength: B.secondScore,
   };
+  let start = B.start, comb = B.comb;
+  if (claim != null) {
+    const O = [];
+    others.forEach((csv, i) => {
+      let l2 = null;
+      try { l2 = loadLog(csv, null, null); } catch (e) { l2 = null; }
+      if (l2 && l2.n * FB > rec.lines[HS[0]].n + FB) O.push(scoreCurves(rec, l2, prog(i + 1)));
+    });
+    const R = claimed(C, claim, W, O);
+    res.claim = claim; res.window = W; res.otherDays = O.length; res.nullSeconds = R.nullSeconds; res.claimCovered = R.covered;
+    if (!R.best) {
+      res.verdict = "CAN'T CHECK"; res.logp = null;
+    } else {
+      let v = tier(R.best.logp);
+      const elsewhere = Math.abs(B.start - claim) > W + 30;
+      if ((v === 'MATCH' || v === 'LIKELY') && elsewhere && enough && B.logp >= 3) v = 'CONFLICT';
+      else if (v === 'NO MATCH' && elsewhere && enough && B.logp >= 3) v = 'CLAIM CONTRADICTED';
+      else if (v === 'NO MATCH') v = 'NO EVIDENCE';
+      res.verdict = v; res.logp = R.best.logp; res.start = R.best.start; res.score = R.best.score;
+      start = R.best.start; comb = R.best.comb;
+    }
+  } else {
+    res.verdict = enough ? tier(B.logp) : 'NO VERDICT';
+    res.logp = enough ? B.logp : null;
+    res.start = B.start; res.score = B.score;
+  }
+  res.comb = comb;
+  const hl = humLock(rec, log, start);
+  res.used = hl.used; res.trace = hl.trace; res.traceStep = 30;
+  res.lock = hl.trace.length ? hl.trace.reduce((a, b) => a + b, 0) / hl.trace.length : 0;
+  res.chance = res.logp == null ? NaN : Math.pow(10, -Math.max(res.logp, 0));
+  // the score curve of the weighting that decided, shrunk to at most 1200 points for the chart
+  const S = C[comb], k = S.length;
+  let lo = Infinity; for (let i = 0; i < k; i++) if (isFinite(S[i]) && S[i] < lo) lo = S[i];
+  if (!isFinite(lo)) lo = 0;
+  const pts = Math.min(1200, k), curve = [];
+  for (let i = 0; i < pts; i++) {
+    const a = Math.floor(i * k / pts), b = Math.max(a + 1, Math.floor((i + 1) * k / pts));
+    let m = -Infinity; for (let q = a; q < b; q++) m = Math.max(m, S[q]);
+    curve.push(+(isFinite(m) ? m : lo).toFixed(2));
+  }
+  res.curve = curve; res.curveSeconds = k; res.curveLo = lo;
+  res.curveAt = isFinite(S[Math.round(start - log.s0)]) ? S[Math.round(start - log.s0)] : lo;
+  return res;
 }
 
 if (typeof self !== 'undefined' && typeof importScripts === 'function') {
@@ -4334,7 +4800,7 @@ if (typeof self !== 'undefined' && typeof importScripts === 'function') {
     catch (err) { self.postMessage({ type: 'error', message: err && err.message ? err.message : String(err) }); }
   };
 }
-if (typeof module !== 'undefined') module.exports = { run, loadLog, humLine, predictedHum, fft };
+if (typeof module !== 'undefined') module.exports = { run, loadLog, clipLine, predictedHum, fft, dft, prepare, scoreCurves, blind, claimed, topPeaks, tailLogp, isolationLogp };
 '''
 APP_PAGE = (EXPLORER_HTML.replace("__BASE_CSS__", BASE_CSS).replace("__PREFIX__", PREFIX).replace("__UPLOT_CDN__", UPLOT_CDN)
             .replace("__UPLOT_CSS_SRI__", UPLOT_CSS_SRI).replace("__UPLOT_JS_SRI__", UPLOT_JS_SRI))
