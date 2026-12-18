@@ -41,7 +41,7 @@ Every grid runs at a nominal 50 Hz (Pakistan) but the real frequency wanders by 
 | Remote firmware updates | **Working**: isb-01 updated itself from 2.2.0 to 2.2.1 over the internet on 5 Dec. |
 | Voltage calibration | Not done yet (values are estimates, about 10 % accuracy). |
 | GPS on isb-01 | Antenna connected but **0 satellites**; being diagnosed (section 12). |
-| `match.py` (time-finding tool) | Still not written (Ibrahim types it himself for Hackatime). |
+| `match.py` (time-finding tool) | **Version 5 (18 Dec)**: one-minute phone clips; blind search or claimed time (`--claim`). The `/check` page runs a JS port of it (`check-worker.js`, parity tested). See CLAUDE.md "Matching". |
 | Fabricate PCB | **Just started**: decisions made, waiting for KiCad install and module photos (section 13). |
 
 ---
@@ -297,6 +297,7 @@ Abdullah Habib (mechanical engineering, enclosure) now works on GridPrint with h
 
 One line per important change, newest first: date, who, what.
 
+- 2026-12-18, Ibrahim: `/check` now runs `match.py` v5 (branch `ibrahim/one-minute`, not deployed). `check-worker.js` is a line-by-line port: whitened one-minute pieces, three line weightings, Windows 99.80 Hz notch, isolation verdict for a blind search (NO VERDICT under 2 h 10 min of usable log), and the claimed-time mode (wrong times = rest of the claimed day plus at least 12 h of other days, else CAN'T CHECK; verdicts MATCH / LIKELY / POSSIBLE / NO EVIDENCE / CLAIM CONTRADICTED / CONFLICT). The page's default is now "Check a time I know" (time prefilled from the file name or saved date, give or take 1, 5 or 30 min); it downloads the claimed day +-3 h plus the same hours on earlier (then later) days until about 12 h of usable wrong-time log. "Search a window" is still there. Also fixed in the worker: log rows with equal timestamps now sort like Python (ties by frequency), which had shifted a few readings. `tools/parity_test.py` rewritten for v5 (blind and claimed, Float32 input like the page): synthetic 9 of 9, real 9 of 9 (a1_0900 claimed MATCH 08:17:05.2 1 in 3,172; ok120 claimed LIKELY 1 in 134; ok300 blind MATCH 1 in 38,522; wrong-day and false claims NO MATCH / NO EVIDENCE). Needs a real-browser check before deploy.
 - 2026-12-16, Ibrahim: move to Hack Club Nest started (PythonAnywhere ends 27 Dec). `deploy/nest/` has the setup script, launcher and steps; the server now takes the real client address from X-Forwarded-For when a local proxy (Caddy) forwards the request. Also merged PR #8. Laptop clip WIN_20261215_10_18_30 (23 min, 15 Dec): MATCH at 10:18:30.5 PKT vs file time 10:18:31, 1 in 39 million.
 - 2026-12-11, Abdullah: `/check` file-date note compares the file's date with both the start and the end of the matched recording (iPhone dates the start; a1 showed "51 minutes away"). Branch `abdullah/check-file-date`.
 - 2026-12-11, Ibrahim: merged PR #7 and deployed 3682c8d; WSGI backup ~/wsgi_backup_2026-12-11_before_pr7.py

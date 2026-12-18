@@ -40,19 +40,23 @@ log gives its start time.
   (old Arduino UNO + ESP8266, frequency only). lhr-01 (Lahore) will be the first PCB station.
 - **Hack Club Fabricate:** the PCB design (project 2069) is **under review**. Reviewers are
   checking the repo right now. See the freeze rule below.
-- **Matching:** `analysis/match.py` predicts the hum from the station log for every possible
-  start time and checks the recording against it (like a GPS receiver looking for a known
-  code). On a real 50-minute iPhone video it matched to within 0.6 s; 10 of 12 two-minute
-  pieces of it matched too. Faint-hum clips (IMG_0208, IMG_0398) put the right time on top
-  but are not confident yet. The verdict is the chance of a coincidence ("1 in N" across the whole
-  search): MATCH better than 1 in 1,000, LIKELY 1 in 100 to 1,000, POSSIBLE 1 in 20 to 100.
-  Next: 20 to 30 varied real clips to check these odds beyond the a1 recording.
+- **Matching:** `analysis/match.py` (version 5, 18 Dec) predicts the hum from the station log for every possible
+  start time and checks the recording against it (like a GPS receiver looking for a known code). Each hum line is
+  whitened and a whole minute is added up in step; three ways of weighing the lines, the most telling wins; the
+  Windows 99.80 Hz comb is cut out. Two modes, both giving the chance of a coincidence ("1 in N"; MATCH better than
+  1 in 1,000, LIKELY 1 in 100, POSSIBLE 1 in 20):
+  - **blind search** (no time known): how far the best time stands above the runner-up compared with the other top
+    peaks. Needs about 2 h 10 min of usable log (`MIN_LOG_S`), else NO VERDICT. Phone: about 1 minute; laptop: about 4.
+  - **claimed time** (`--claim`, +- `--window`, default 5 min): the best fit inside the window against wrong times
+    elsewhere (rest of the claimed day plus `--other-days`, at least 12 h in all, `MIN_NULL_S`, else CAN'T CHECK).
+    Verdicts also NO EVIDENCE (does NOT mean the claim is false), CLAIM CONTRADICTED (it clearly matches another
+    time) and CONFLICT (matches both). Phone: about 1 minute; laptop: about 2.
 - **Recording check page:** `/check` on the server (signed-in users) runs a JavaScript port of
-  `match.py` in the browser (`server/web/check-worker.js`); the file is never uploaded. Keep the
-  two in step: a change to the matching in one belongs in the other, and `tools/parity_test.py`
-  must still pass. Both use the "1 in N" verdict, which needs 24 stretches of 5 minutes besides the
-  answer (`MIN_STRETCHES`, about 2 h of usable log); with less it says NO VERDICT, because short logs
-  gave false MATCHes on wrong days. `/check` asks for the recording's length plus about 2 h 10 min.
+  `match.py` v5 in the browser (`server/web/check-worker.js`); the file is never uploaded. Keep the
+  two in step: a change to the matching in one belongs in the other, and `tools/parity_test.py --synthetic`
+  (plus the real-file cases in its docstring) must still pass. Default mode is "Check a time I know" (claimed
+  time, prefilled from the file name or date); it downloads the claimed day +-3 h and the same hours on other
+  days until about 12 h of usable log. "Search a window" (blind, 2.5 to 12 h) is the other mode.
   MP4/MOV files are read with `server/web/movaudio.js` (AAC frames only) and WebCodecs; other formats
   with `decodeAudioData` (400 MB limit). `node tools/resampler_test.js` checks the streaming resampler.
 - **Accounts:** people sign up at `/register` and wait for an admin to approve them in the explorer
